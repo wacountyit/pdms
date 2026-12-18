@@ -382,8 +382,14 @@ impl Worker {
     }
 
     /// Run until `shutdown` becomes true; in-flight jobs finish first.
+    ///
+    /// The jobs run as tasks owned by this future: if it is dropped or
+    /// aborted instead of shut down, they stop with it, as they would if the
+    /// process died. Otherwise an orphaned job would go on renewing its lease
+    /// and keep every other worker from taking it over.
     pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
         let slots = Arc::new(Semaphore::new(self.concurrency));
+        let mut running = tokio::task::JoinSet::new();
         let me = Arc::new(self);
         tracing::info!(worker = %me.id, concurrency = me.concurrency, "worker started");
         let mut last_schedule = std::time::Instant::now() - Duration::from_secs(3600);
@@ -392,6 +398,8 @@ impl Worker {
                 break;
             }
             me.status.tick();
+            // Collect finished jobs, so the set holds only running ones.
+            while running.try_join_next().is_some() {}
             if last_schedule.elapsed() >= Duration::from_secs(30) {
                 if let Err(e) = me.schedule_periodic().await {
                     tracing::error!(error = %e, "scheduling periodic jobs failed");
@@ -405,7 +413,7 @@ impl Worker {
                 Ok(Some(job)) => {
                     let me = me.clone();
                     me.status.busy.fetch_add(1, Ordering::Relaxed);
-                    tokio::spawn(async move {
+                    running.spawn(async move {
                         me.execute(job).await;
                         me.status.busy.fetch_sub(1, Ordering::Relaxed);
                         drop(permit);
@@ -426,9 +434,7 @@ impl Worker {
             }
         }
         // Wait for in-flight jobs.
-        let _ = slots
-            .acquire_many(u32::try_from(me.concurrency).unwrap_or(u32::MAX))
-            .await;
+        while running.join_next().await.is_some() {}
         tracing::info!(worker = %me.id, "worker stopped");
     }
 
@@ -448,8 +454,13 @@ impl Worker {
                 None => h(job.clone()).await,
             }
         };
-        let renew_every =
-            Duration::from_secs(u64::try_from(self.lease_seconds / 3).unwrap_or(1).max(1));
+        // A third of the lease, in milliseconds: whole seconds would round a
+        // short lease's interval up to the lease itself, and it would lapse
+        // between renewals.
+        let lease_ms = u64::try_from(self.lease_seconds)
+            .unwrap_or(1)
+            .saturating_mul(1000);
+        let renew_every = Duration::from_millis((lease_ms / 3).max(100));
         let keep_lease = async {
             loop {
                 tokio::time::sleep(renew_every).await;

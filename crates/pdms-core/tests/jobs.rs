@@ -210,6 +210,49 @@ async fn a_long_job_keeps_its_lease_and_runs_once() {
     assert_eq!(runs.load(Ordering::SeqCst), 1);
 }
 
+/// A worker that dies (here: its task is aborted) stops its jobs too, so their
+/// leases lapse and another worker takes them over, as after a real crash.
+#[tokio::test]
+async fn a_crashed_worker_stops_renewing_its_jobs_leases() {
+    let (core, _db) = core().await;
+    let id = jobs::enqueue(&core.db, NewJob::new("stuck", json!({})))
+        .await
+        .unwrap()
+        .unwrap();
+    let started = Arc::new(AtomicUsize::new(0));
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    let w = {
+        let started = started.clone();
+        Worker::new(core.db.clone(), 1, Duration::from_millis(20), 1).handle("stuck", move |_| {
+            let started = started.clone();
+            async move {
+                started.fetch_add(1, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                Ok::<(), String>(())
+            }
+        })
+    };
+    let handle = tokio::spawn(w.run(rx));
+    for _ in 0..100 {
+        if started.load(Ordering::SeqCst) > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(started.load(Ordering::SeqCst), 1, "the job started");
+    handle.abort();
+    let _ = handle.await;
+    // Past the 1 s lease: had the job outlived its worker, it would still be
+    // renewing it.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let taken = jobs::claim(&core.db, "default", "other", 30).await.unwrap();
+    assert_eq!(
+        taken.map(|j| j.id),
+        Some(id),
+        "another worker took the job over"
+    );
+}
+
 #[tokio::test]
 async fn a_run_past_its_time_limit_is_stopped_and_retried() {
     let (core, _db) = core().await;

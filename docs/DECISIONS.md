@@ -1302,7 +1302,9 @@ Amends D-006.
   (OCR, a large SharePoint upload, a full Entra sync) is never claimed and
   run a second time. If a renewal finds the lease gone, the run is left to
   finish (stopping it halfway is worse), and `complete` refuses its success
-  as before.
+  as before. Jobs stop with their worker (they run as tasks the worker loop
+  owns), so a worker that dies can't leave a job behind that still renews its
+  lease and blocks every other worker from taking it over.
 - **Time limit.** `[worker] run_timeout_seconds`, default 3600, stops a run
   and retries it with the normal backoff, so a hung handler can't hold its
   slot or stop the worker restarting after a settings change. `0` turns it

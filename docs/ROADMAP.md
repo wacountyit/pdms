@@ -32,7 +32,7 @@ Last updated 2026-12-17.
   - On `main` on 2026-10-23, after plan P4, it gives 485 passed, 0
     failed, and 5 ignored.
   - On `main` on 2026-12-17, after DV phase 1 and before H0, it gives 603
-    passed, 0 failed, and 5 ignored. With H0 it gives 615 passed, 0 failed,
+    passed, 0 failed, and 5 ignored. With H0 it gives 616 passed, 0 failed,
     and 5 ignored.
   - The ignored ones are the opt-in real-OCR, real-ClamAV and (since P3 and
     P4) real-SharePoint tests.
