@@ -11,6 +11,10 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-18
+
+The first tagged release.
+
 ### Upgrading
 - Run `git pull && ./install.sh` as usual, after a backup. Nothing to set up:
   the new settings have defaults, and older `config/pdms.toml` files keep
@@ -71,7 +75,7 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
 
 ## Before this changelog
 
-Work up to 2026-10-30 (the original phases 0–5, SharePoint storage, the Entra
+Version 0.1.0 was never tagged. Work up to 2026-10-30 (the original phases 0–5, SharePoint storage, the Entra
 ID sync, settings in Administration, the two UI redesigns and viewing documents
 in the browser) is recorded in [docs/ROADMAP.md](docs/ROADMAP.md) §0.1 and
 [docs/DECISIONS.md](docs/DECISIONS.md).
