@@ -95,6 +95,7 @@ impl FromRequestParts<AppState> for CurrentUser {
         let s = session::lookup(&state.core.db, &state.core.config().auth, &token)
             .await?
             .ok_or_else(login)?;
+        crate::error::remember_color_scheme(&s.color_scheme);
         let principal = principal::load(&state.core.db, s.user_id).await?;
         if !principal.active {
             return Err(login());

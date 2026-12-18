@@ -69,7 +69,7 @@ fn read_zip(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
         let mut f = z.by_index(i).unwrap();
         let mut b = Vec::new();
         f.read_to_end(&mut b).unwrap();
-        out.insert(f.name().to_owned(), b);
+        out.insert(f.name().unwrap().into_owned(), b);
     }
     out
 }

@@ -153,14 +153,21 @@ pub async fn start(core: &Core, ctx: &Ctx, task_id: Uuid) -> CoreResult<()> {
         return Err(CoreError::validation("only open tasks can be started"));
     }
     let mut tx = core.db.begin().await?;
-    sqlx::query!(
+    // The status is checked again here, not only above: two people can press
+    // Start at the same moment, and only one of them may record it.
+    let started = sqlx::query!(
         "UPDATE review_tasks SET status = CASE WHEN status = 'overdue' THEN 'overdue'::task_status ELSE 'initiated'::task_status END,
-                initiated_by = $2, initiated_at = now(), updated_at = now() WHERE id = $1",
+                initiated_by = $2, initiated_at = now(), updated_at = now()
+          WHERE id = $1 AND status IN ('open', 'overdue')",
         task_id,
         ctx.user_id()
     )
     .execute(&mut *tx)
-    .await?;
+    .await?
+    .rows_affected();
+    if started == 0 {
+        return Err(CoreError::validation("only open tasks can be started"));
+    }
     pdms_audit::append(&mut tx, vec![event(ctx, &doc, "review_task.initiated", &t)]).await?;
     tx.commit().await?;
     Ok(())
@@ -195,13 +202,37 @@ pub async fn complete(core: &Core, ctx: &Ctx, task_id: Uuid, c: Completion) -> C
         ));
     }
     let note: String = c.note.trim().chars().take(2000).collect();
+    let defs = documents::fields::list(&core.db).await?;
+    let mut tx = core.db.begin().await?;
+    // Claim the task first. If two people complete it at the same moment, the
+    // second waits for the first and then finds nothing open to complete,
+    // instead of recording a second completion and a second schedule change.
+    let claimed = sqlx::query!(
+        "UPDATE review_tasks SET status = 'completed', completed_by = $2, completed_at = now(), completed_on = $3,
+                outcome_note = $4, updated_at = now()
+          WHERE id = $1 AND status IN ('open', 'initiated', 'overdue')",
+        task_id,
+        ctx.user_id(),
+        completed_on,
+        note
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if claimed == 0 {
+        return Err(CoreError::validation("this task is already finished"));
+    }
+    // Read the dates inside the transaction, locked, so the new schedule is
+    // worked out from the document as it is now, not as it was a moment ago.
     let d = sqlx::query!(
         r#"SELECT d.last_review_date, d.next_review_date, d.renewal_date, d.expiration_date,
                   coalesce(d.review_interval_months, t.review_interval_months) AS interval
-             FROM documents d JOIN document_types t ON t.id = d.document_type_id WHERE d.id = $1"#,
+             FROM documents d JOIN document_types t ON t.id = d.document_type_id
+            WHERE d.id = $1
+              FOR UPDATE OF d"#,
         t.document_id
     )
-    .fetch_one(&core.db)
+    .fetch_one(&mut *tx)
     .await?;
     let change = match t.kind {
         DueEvent::Review => documents::ScheduleChange {
@@ -234,18 +265,6 @@ pub async fn complete(core: &Core, ctx: &Ctx, task_id: Uuid, c: Completion) -> C
             ));
         }
     };
-    let defs = documents::fields::list(&core.db).await?;
-    let mut tx = core.db.begin().await?;
-    sqlx::query!(
-        "UPDATE review_tasks SET status = 'completed', completed_by = $2, completed_at = now(), completed_on = $3,
-                outcome_note = $4, updated_at = now() WHERE id = $1",
-        task_id,
-        ctx.user_id(),
-        completed_on,
-        note
-    )
-    .execute(&mut *tx)
-    .await?;
     let label = match t.kind {
         DueEvent::Review => "Review completed",
         _ => "Renewal completed",
@@ -297,14 +316,21 @@ pub async fn approve(core: &Core, ctx: &Ctx, task_id: Uuid) -> CoreResult<()> {
         return Err(CoreError::Forbidden(Some(reason)));
     }
     let mut tx = core.db.begin().await?;
-    sqlx::query!(
+    let approved = sqlx::query!(
         "UPDATE review_tasks SET status = 'approved', approved_by = $2, approved_at = now(), updated_at = now()
           WHERE id = $1 AND status = 'completed'",
         task_id,
         ctx.user_id()
     )
     .execute(&mut *tx)
-    .await?;
+    .await?
+    .rows_affected();
+    // Someone else approved it a moment ago: record nothing a second time.
+    if approved == 0 {
+        return Err(CoreError::validation(
+            "only completed tasks can be approved",
+        ));
+    }
     pdms_audit::append(&mut tx, vec![event(ctx, &doc, "review_task.approved", &t)]).await?;
     tx.commit().await?;
     Ok(())

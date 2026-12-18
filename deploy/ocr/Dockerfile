@@ -10,7 +10,8 @@ FROM jbarlow83/ocrmypdf:v17.12.1
 # The wrapper script is AGPL-3.0-or-later; OCRmyPDF (MPL-2.0), Tesseract (Apache-2.0),
 # and Ghostscript (AGPL-3.0) keep their own licenses.
 LABEL org.opencontainers.image.title="PDMS OCR sidecar" \
-      org.opencontainers.image.licenses="AGPL-3.0-or-later"
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.source="https://github.com/wacountyit/pdms"
 COPY server.py /srv/ocr/server.py
 USER 1000:1000
 EXPOSE 8080

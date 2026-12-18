@@ -9,6 +9,7 @@
 use std::fmt;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use base64::Engine;
 use figment::Figment;
@@ -443,7 +444,23 @@ impl Default for EmailConfig {
 pub struct WorkerConfig {
     pub concurrency: usize,
     pub poll_interval_ms: u64,
+    /// How long a claimed job is reserved for its worker. The worker renews it
+    /// while the job runs; it only expires if the worker stops.
     pub lease_seconds: i64,
+    /// The longest one run of a job may take before it is stopped and retried.
+    /// `0` means no limit. The default is well above any normal job.
+    pub run_timeout_seconds: u64,
+    /// `pdms worker` answers `/healthz` (and `/metrics`, when
+    /// `[server] metrics_enabled`) on `status_bind`, for its container health
+    /// check and for Prometheus. `serve --with-worker` doesn't need it.
+    pub status_enabled: bool,
+    pub status_bind: SocketAddr,
+}
+
+impl WorkerConfig {
+    pub fn run_timeout(&self) -> Option<Duration> {
+        (self.run_timeout_seconds > 0).then(|| Duration::from_secs(self.run_timeout_seconds))
+    }
 }
 
 impl Default for WorkerConfig {
@@ -452,6 +469,9 @@ impl Default for WorkerConfig {
             concurrency: 4,
             poll_interval_ms: 1000,
             lease_seconds: 300,
+            run_timeout_seconds: 3600,
+            status_enabled: true,
+            status_bind: SocketAddr::from(([127, 0, 0, 1], 9091)),
         }
     }
 }
@@ -999,6 +1019,24 @@ mod tests {
         assert_eq!(c.database.url.expose(), "postgres://x");
         assert_eq!(format!("{:?}", c.database.url), "\"[redacted]\"");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn worker_defaults_and_the_status_port_from_the_environment() {
+        let c = Config::load_from(None, &env(&[])).unwrap();
+        assert_eq!(c.worker.run_timeout(), Some(Duration::from_secs(3600)));
+        assert!(c.worker.status_enabled);
+        assert_eq!(c.worker.status_bind.to_string(), "127.0.0.1:9091");
+        let c = Config::load_from(
+            None,
+            &env(&[
+                ("PDMS_WORKER__STATUS_BIND", "0.0.0.0:9091"),
+                ("PDMS_WORKER__RUN_TIMEOUT_SECONDS", "0"),
+            ]),
+        )
+        .unwrap();
+        assert_eq!(c.worker.status_bind.to_string(), "0.0.0.0:9091");
+        assert_eq!(c.worker.run_timeout(), None, "0 means no limit");
     }
 
     #[test]

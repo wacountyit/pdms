@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="{{ color_scheme }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,7 +13,7 @@
     <p class="error-org">{{ org_name }}</p>
     <h1>{{ title }}</h1>
     <p>{{ message }}</p>
-    <p class="muted">Error {{ status }}</p>
+    <p class="muted">Error {{ status }}{% if let Some(id) = request_id %} · Reference <code>{{ id }}</code>{% endif %}</p>
     <p><a class="button primary" href="/">Back to the dashboard</a></p>
   </main>
   <footer class="site-footer"><a href="/source">Source code</a> · <a href="/license">License: AGPL-3.0-or-later</a></footer>

@@ -715,6 +715,105 @@ async fn review_approval_enforces_separation_of_duties() {
     assert_eq!(next, Some(schedule::add_months(today(&core), 12)));
 }
 
+async fn audit_count(core: &Core, action: &str, doc: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = $1 AND document_id = $2")
+        .bind(action)
+        .bind(doc)
+        .fetch_one(&core.db)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_review_task_is_completed_and_approved_only_once() {
+    let (core, _db) = core().await;
+    let (first, dept) = user_in_new_department(&core, "IT", "f@x.org").await;
+    let second = directory::create_user(&core.db, &system(), "S", "s@x.org", Some(dept))
+        .await
+        .unwrap();
+    let approver = directory::create_user(&core.db, &system(), "A", "a@x.org", Some(dept))
+        .await
+        .unwrap();
+    for (u, p) in [
+        (first, Permission::Edit),
+        (second, Permission::Edit),
+        (approver, Permission::Approve),
+    ] {
+        acl::grant(
+            &core.db,
+            &system(),
+            Subject::User(u),
+            Scope::Department(dept),
+            p,
+            None,
+            "t",
+        )
+        .await
+        .unwrap();
+    }
+    let policy = type_id(&core, "policy").await;
+    let id = doc(
+        &core,
+        dept,
+        first,
+        MetadataInput {
+            title: "P".into(),
+            document_type_id: policy,
+            next_review_date: Some(today(&core)),
+            ..Default::default()
+        },
+    )
+    .await;
+    notifications::plan(&core, morning(&core)).await.unwrap();
+    let task = reviews::for_document(&core, &system(), id)
+        .await
+        .unwrap()
+        .remove(0);
+
+    // Two people complete the same task at the same moment: one wins, the
+    // other is told it is already finished, and only one completion is
+    // recorded. A third connection holds the task's row while both start, so
+    // both get past the early check and meet at the update, as they would
+    // in a real race.
+    let mut held = core.db.begin().await.unwrap();
+    sqlx::query("SELECT id FROM review_tasks WHERE id = $1 FOR UPDATE")
+        .bind(task.id)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let complete_as = |user| {
+        let core = core.clone();
+        let id = task.id;
+        tokio::spawn(async move {
+            let ctx = as_user(&core, user).await;
+            reviews::complete(&core, &ctx, id, Completion::default()).await
+        })
+    };
+    let (h1, h2) = (complete_as(first), complete_as(second));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    held.commit().await.unwrap();
+    let (r1, r2) = (h1.await.unwrap(), h2.await.unwrap());
+    assert_eq!(
+        [r1.is_ok(), r2.is_ok()].iter().filter(|ok| **ok).count(),
+        1,
+        "exactly one completion succeeds: {r1:?} {r2:?}"
+    );
+    assert!(matches!(
+        r1.err().or(r2.err()),
+        Some(CoreError::Validation(_))
+    ));
+    assert_eq!(audit_count(&core, "review_task.completed", id).await, 1);
+
+    // Approving twice records one approval.
+    let ap = as_user(&core, approver).await;
+    reviews::approve(&core, &ap, task.id).await.unwrap();
+    assert!(matches!(
+        reviews::approve(&core, &ap, task.id).await,
+        Err(CoreError::Validation(_))
+    ));
+    assert_eq!(audit_count(&core, "review_task.approved", id).await, 1);
+}
+
 #[tokio::test]
 async fn ics_feeds_follow_permissions_and_revocation() {
     let (core, _db) = core().await;

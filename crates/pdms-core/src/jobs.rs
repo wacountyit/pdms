@@ -4,13 +4,19 @@
 //!
 //! - Claimed with `FOR UPDATE SKIP LOCKED`, so any number of workers can run.
 //! - Lease-based: a job whose worker dies becomes claimable when its lease expires.
-//! - Failures retry with exponential backoff and jitter, then go to `dead`.
+//!   A running job's lease is renewed while its handler works, so a long job
+//!   is never claimed a second time while the first run is still going.
+//! - Each run has a time limit, so a hung handler can't hold its slot for ever.
+//! - Failures retry with exponential backoff and jitter, then go to `dead`. A
+//!   failure that can never succeed ([`JobError::Permanent`]) goes straight
+//!   to `dead`.
 //! - `idempotency_key` makes enqueueing safe to repeat (used by periodic tasks).
 
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -158,9 +164,69 @@ pub fn backoff(attempts: i32) -> chrono::Duration {
     chrono::Duration::milliseconds((base as f64 * 1000.0 * jitter) as i64)
 }
 
+/// Extend a running job's lease. `false` means this worker no longer holds it.
+pub async fn renew(db: &PgPool, id: Uuid, worker: &str, lease_seconds: i64) -> CoreResult<bool> {
+    let r = sqlx::query!(
+        "UPDATE jobs SET lease_expires_at = now() + make_interval(secs => $3), updated_at = now()
+          WHERE id = $1 AND status = 'running' AND locked_by = $2",
+        id,
+        worker,
+        lease_seconds as f64,
+    )
+    .execute(db)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+/// Why a job failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum JobError {
+    /// Worth trying again later (a service was down, a timeout).
+    Retry(String),
+    /// Can never succeed, for example a payload without a field the handler
+    /// needs: retrying would only fail again, so the job goes straight to
+    /// `dead`.
+    Permanent(String),
+}
+
+impl JobError {
+    pub fn permanent(msg: impl Into<String>) -> Self {
+        JobError::Permanent(msg.into())
+    }
+
+    pub fn message(&self) -> &str {
+        match self {
+            JobError::Retry(m) | JobError::Permanent(m) => m,
+        }
+    }
+}
+
+/// A plain message means "try again", as it always has.
+impl From<String> for JobError {
+    fn from(msg: String) -> Self {
+        JobError::Retry(msg)
+    }
+}
+
+impl From<&str> for JobError {
+    fn from(msg: &str) -> Self {
+        JobError::Retry(msg.to_owned())
+    }
+}
+
 /// Record a failure: retry later, or move to `dead` after `max_attempts`.
 pub async fn fail(db: &PgPool, job: &Job, worker: &str, error: &str) -> CoreResult<JobStatus> {
-    let dead = job.attempts >= job.max_attempts;
+    fail_with(db, job, worker, &JobError::Retry(error.to_owned())).await
+}
+
+/// Record a failure; a permanent one goes to `dead` at once.
+pub async fn fail_with(
+    db: &PgPool,
+    job: &Job,
+    worker: &str,
+    error: &JobError,
+) -> CoreResult<JobStatus> {
+    let dead = matches!(error, JobError::Permanent(_)) || job.attempts >= job.max_attempts;
     let status = if dead {
         JobStatus::Dead
     } else {
@@ -175,7 +241,7 @@ pub async fn fail(db: &PgPool, job: &Job, worker: &str, error: &str) -> CoreResu
         job.id,
         worker,
         status as JobStatus,
-        error.chars().take(4000).collect::<String>(),
+        error.message().chars().take(4000).collect::<String>(),
         run_at,
     )
     .execute(db)
@@ -183,8 +249,37 @@ pub async fn fail(db: &PgPool, job: &Job, worker: &str, error: &str) -> CoreResu
     Ok(status)
 }
 
-pub type JobFuture = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+pub type JobFuture = Pin<Box<dyn Future<Output = Result<(), JobError>> + Send>>;
 pub type Handler = Arc<dyn Fn(Job) -> JobFuture + Send + Sync>;
+
+/// Whether a worker is alive, for its health check (`pdms worker`'s status
+/// port). Shared across the worker's restarts on a settings change.
+#[derive(Debug, Default)]
+pub struct WorkerStatus {
+    /// When the claim loop last went round (Unix seconds; 0 = not yet).
+    last_tick: AtomicI64,
+    /// Jobs running now.
+    busy: AtomicUsize,
+}
+
+impl WorkerStatus {
+    fn tick(&self) {
+        self.last_tick
+            .store(Utc::now().timestamp(), Ordering::Relaxed);
+    }
+
+    /// Healthy while the claim loop has gone round within `stale`, or while
+    /// jobs are running: the loop waits for a free slot then, and each run has
+    /// its own time limit.
+    pub fn healthy(&self, now: DateTime<Utc>, stale: Duration) -> bool {
+        if self.busy.load(Ordering::Relaxed) > 0 {
+            return true;
+        }
+        let last = self.last_tick.load(Ordering::Relaxed);
+        let stale = i64::try_from(stale.as_secs()).unwrap_or(i64::MAX);
+        last > 0 && now.timestamp().saturating_sub(last) <= stale
+    }
+}
 
 /// A task enqueued once per `every` interval, deduplicated by idempotency key.
 #[derive(Clone)]
@@ -200,6 +295,8 @@ pub struct Worker {
     concurrency: usize,
     poll: Duration,
     lease_seconds: i64,
+    run_timeout: Option<Duration>,
+    status: Arc<WorkerStatus>,
     handlers: HashMap<String, Handler>,
     periodic: Vec<Periodic>,
 }
@@ -214,6 +311,8 @@ impl Worker {
             concurrency: concurrency.max(1),
             poll,
             lease_seconds,
+            run_timeout: None,
+            status: Arc::default(),
             handlers: HashMap::new(),
             periodic: Vec::new(),
         }
@@ -223,10 +322,37 @@ impl Worker {
         &self.id
     }
 
-    pub fn handle<F, Fut>(mut self, kind: &str, f: F) -> Self
+    /// The longest one run of a job may take; `None` means no limit. A run
+    /// that takes longer is stopped and retried like any other failure.
+    pub fn run_timeout(mut self, limit: Option<Duration>) -> Self {
+        self.run_timeout = limit;
+        self
+    }
+
+    /// Report liveness to `status` (see [`WorkerStatus`]).
+    pub fn status(mut self, status: Arc<WorkerStatus>) -> Self {
+        self.status = status;
+        self
+    }
+
+    /// Register a handler. An error means "try again later".
+    pub fn handle<F, Fut>(self, kind: &str, f: F) -> Self
     where
         F: Fn(Job) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        self.handle_job(kind, move |job| {
+            let fut = f(job);
+            async move { fut.await.map_err(JobError::Retry) }
+        })
+    }
+
+    /// Register a handler that can also say a job will never succeed
+    /// ([`JobError::Permanent`]), for example because its payload is bad.
+    pub fn handle_job<F, Fut>(mut self, kind: &str, f: F) -> Self
+    where
+        F: Fn(Job) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), JobError>> + Send + 'static,
     {
         self.handlers
             .insert(kind.to_owned(), Arc::new(move |job| Box::pin(f(job))));
@@ -265,6 +391,7 @@ impl Worker {
             if *shutdown.borrow() {
                 break;
             }
+            me.status.tick();
             if last_schedule.elapsed() >= Duration::from_secs(30) {
                 if let Err(e) = me.schedule_periodic().await {
                     tracing::error!(error = %e, "scheduling periodic jobs failed");
@@ -277,8 +404,10 @@ impl Worker {
             match claim(&me.db, &me.queue, &me.id, me.lease_seconds).await {
                 Ok(Some(job)) => {
                     let me = me.clone();
+                    me.status.busy.fetch_add(1, Ordering::Relaxed);
                     tokio::spawn(async move {
                         me.execute(job).await;
+                        me.status.busy.fetch_sub(1, Ordering::Relaxed);
                         drop(permit);
                     });
                 }
@@ -303,16 +432,64 @@ impl Worker {
         tracing::info!(worker = %me.id, "worker stopped");
     }
 
+    /// Run the handler while keeping the job's lease alive, within the time
+    /// limit.
+    async fn run_handler(&self, h: &Handler, job: &Job) -> Result<(), JobError> {
+        let work = async {
+            match self.run_timeout {
+                Some(limit) => tokio::time::timeout(limit, h(job.clone()))
+                    .await
+                    .unwrap_or_else(|_| {
+                        Err(JobError::Retry(format!(
+                            "timed out after {} s",
+                            limit.as_secs()
+                        )))
+                    }),
+                None => h(job.clone()).await,
+            }
+        };
+        let renew_every =
+            Duration::from_secs(u64::try_from(self.lease_seconds / 3).unwrap_or(1).max(1));
+        let keep_lease = async {
+            loop {
+                tokio::time::sleep(renew_every).await;
+                match renew(&self.db, job.id, &self.id, self.lease_seconds).await {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        // Another worker took it after all (the database was
+                        // unreachable for a whole lease, say). Let this run
+                        // finish: stopping it halfway is worse, and its
+                        // success won't be recorded.
+                        tracing::warn!(job_id = %job.id, kind = %job.kind, "job lease lost while running");
+                        std::future::pending::<()>().await;
+                    }
+                    Err(e) => {
+                        tracing::warn!(job_id = %job.id, error = %e, "renewing job lease failed; trying again");
+                    }
+                }
+            }
+        };
+        tokio::select! {
+            r = work => r,
+            _ = keep_lease => Ok(()),
+        }
+    }
+
     async fn execute(&self, job: Job) {
         let started = std::time::Instant::now();
         let kind = job.kind.clone();
         let result = match self.handlers.get(&job.kind) {
-            None => Err(format!("no handler registered for job kind {:?}", job.kind)),
+            None => Err(JobError::Retry(format!(
+                "no handler registered for job kind {:?}",
+                job.kind
+            ))),
             Some(_) if job.attempts > job.max_attempts => {
-                Err("attempts exhausted (lease expired)".into())
+                Err(JobError::permanent("attempts exhausted (lease expired)"))
             }
-            Some(h) => h(job.clone()).await,
+            Some(h) => self.run_handler(h, &job).await,
         };
+        let timed_out =
+            matches!(&result, Err(JobError::Retry(m)) if m.starts_with("timed out after"));
         let outcome = match result {
             Ok(()) => match complete(&self.db, job.id, &self.id).await {
                 Ok(true) => "succeeded",
@@ -323,9 +500,10 @@ impl Worker {
                 }
             },
             Err(err) => {
-                tracing::warn!(job_id = %job.id, kind = %kind, attempts = job.attempts, error = %err, "job failed");
-                match fail(&self.db, &job, &self.id, &err).await {
+                tracing::warn!(job_id = %job.id, kind = %kind, attempts = job.attempts, error = %err.message(), "job failed");
+                match fail_with(&self.db, &job, &self.id, &err).await {
                     Ok(JobStatus::Dead) => "dead",
+                    Ok(_) if timed_out => "timeout",
                     Ok(_) => "retry",
                     Err(e) => {
                         tracing::error!(job_id = %job.id, error = %e, "recording job failure failed");
@@ -355,6 +533,20 @@ pub async fn purge_finished(db: &PgPool, keep_days: i32) -> CoreResult<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_is_healthy_while_ticking_or_busy() {
+        let s = WorkerStatus::default();
+        let now = Utc::now();
+        let stale = Duration::from_secs(60);
+        assert!(!s.healthy(now, stale), "not started yet");
+        s.tick();
+        assert!(s.healthy(now, stale));
+        let later = now + chrono::Duration::seconds(120);
+        assert!(!s.healthy(later, stale), "the loop stopped");
+        s.busy.store(1, Ordering::Relaxed);
+        assert!(s.healthy(later, stale), "waiting on a running job");
+    }
 
     #[test]
     fn backoff_grows_and_caps() {

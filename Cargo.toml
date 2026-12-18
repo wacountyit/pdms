@@ -47,8 +47,8 @@ openidconnect = "4"
 proptest = "1"
 rand = "0.8"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "cookies"] }
-pdf-extract = "0.9"
-zip = { version = "2.2", default-features = false, features = ["deflate"] }
+pdf-extract = "0.12"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 utoipa = { version = "5", features = ["uuid", "chrono"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

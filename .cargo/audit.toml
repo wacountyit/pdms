@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 PDMS contributors
+#
+# Settings for `cargo audit` (CI: .github/workflows/audit.yml). Every advisory
+# ignored here says why it doesn't affect PDMS and when to look again. Remove
+# an entry as soon as a fixed version can be used.
+
+[advisories]
+ignore = [
+    # rsa 0.9: timing side channel in private-key operations (Marvin).
+    # PDMS uses rsa only to generate the Microsoft 365 certificate's key
+    # (graph/cert.rs), and openidconnect uses it only to verify sign-in token
+    # signatures with public keys. Neither is an operation an attacker can
+    # run and time over and over. No fix is reachable yet: openidconnect 4.1,
+    # the latest, still needs rsa 0.9. Look again when openidconnect moves to
+    # rsa 0.10. Accepted 2026-12-17.
+    "RUSTSEC-2023-0071",
+]

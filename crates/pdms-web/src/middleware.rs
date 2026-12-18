@@ -66,8 +66,9 @@ pub async fn client_info(State(state): State<AppState>, mut req: Request, next: 
             .and_then(|v| v.to_str().ok())
             .map(|s| s.chars().take(128).collect()),
     };
+    let request_id = info.request_id.clone();
     req.extensions_mut().insert(info);
-    next.run(req).await
+    crate::error::with_request_scope(request_id, next.run(req)).await
 }
 
 /// Paths that never show branding: probes, metrics and embedded assets.

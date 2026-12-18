@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_tasks SET status = 'completed', completed_by = $2, completed_at = now(), completed_on = $3,\n                outcome_note = $4, updated_at = now()\n          WHERE id = $1 AND status IN ('open', 'initiated', 'overdue')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Date",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0e4713cad451a32b9353b59d1e1a317f9068c729aeb8c1846cf6b07e3e3c3351"
+}

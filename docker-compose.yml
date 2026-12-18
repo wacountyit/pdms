@@ -7,7 +7,9 @@
 #   migrate   one-shot schema migration, runs before app and worker
 #   app       web server, published on PDMS_HTTP_BIND (.env; default 127.0.0.1:8080)
 #   worker    background jobs: reminder planning every 15 minutes, email
-#             delivery with retries, nightly audit verification
+#             delivery with retries, nightly audit verification. Its health
+#             check and metrics are on port 9091 inside the Compose network
+#             only (http://worker:9091/metrics for a Prometheus there)
 #
 #   caddy     optional reverse proxy with automatic HTTPS (profile "caddy")
 #   clamav    optional virus scanner (profile "clamav"; ./install.sh --configure
@@ -81,7 +83,17 @@ services:
   worker:
     <<: *pdms
     command: ["worker"]
-    healthcheck: { disable: true }
+    environment:
+      <<: *pdms-env
+      # The status port listens on the Compose network, never on the host: it
+      # isn't published. Turn it off with [worker] status_enabled = false and
+      # disable the healthcheck below.
+      PDMS_WORKER__STATUS_BIND: 0.0.0.0:9091
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/pdms", "healthcheck", "--addr", "127.0.0.1:9091"]
+      interval: 30s
+      timeout: 6s
+      start_period: 20s
     depends_on:
       migrate: { condition: service_completed_successfully }
 

@@ -12,7 +12,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use common::*;
 use futures_util::StreamExt;
 use pdms_authz::{Permission, Scope, Subject, Visibility};
@@ -1011,6 +1011,104 @@ async fn deletion_respects_retention_and_legal_hold() {
         .await
         .unwrap();
     assert!(documents::view(&core, &ctx, other).await.is_ok());
+}
+
+/// A deleter with `delete` on the "Scratch" document of a new department.
+async fn deletable_doc(core: &Core) -> (Ctx, Uuid) {
+    let (dept, alice) = editing_department(core, "OPS", "alice@x.org").await;
+    acl::grant(
+        &core.db,
+        &system(),
+        Subject::User(alice),
+        Scope::Department(dept),
+        Permission::Delete,
+        None,
+        "t",
+    )
+    .await
+    .unwrap();
+    let ctx = as_user(core, alice).await;
+    let id = new_doc(
+        core,
+        &ctx,
+        meta(type_id(core, "other").await, dept, "Scratch"),
+        alice,
+        None,
+    )
+    .await;
+    (ctx, id)
+}
+
+#[tokio::test]
+async fn a_legal_hold_set_during_a_deletion_still_stops_it() {
+    let (core, _db) = core().await;
+    let (ctx, id) = deletable_doc(&core).await;
+    // Someone else is putting the document on hold: their change holds the
+    // row but isn't committed yet, so the deletion's first check passes.
+    let mut hold = core.db.begin().await.unwrap();
+    sqlx::query("UPDATE documents SET legal_hold = true WHERE id = $1")
+        .bind(id)
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+    let deleting = {
+        let (core, ctx) = (core.clone(), ctx.clone());
+        tokio::spawn(async move { documents::delete(&core, &ctx, id, "cleanup").await })
+    };
+    // Let the deletion reach the row lock, then commit the hold.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    hold.commit().await.unwrap();
+    let r = deleting.await.unwrap();
+    assert!(
+        matches!(&r, Err(CoreError::Conflict(m)) if m.contains("legal hold")),
+        "{r:?}"
+    );
+    assert!(
+        documents::view(&core, &ctx, id).await.is_ok(),
+        "not deleted"
+    );
+}
+
+#[tokio::test]
+async fn retention_from_creation_counts_the_local_calendar_day() {
+    let (core, _db) = core().await;
+    let (ctx, id) = deletable_doc(&core).await;
+    let policy: Uuid = sqlx::query_scalar(
+        "INSERT INTO retention_policies (id, name, description, retain_years, basis)
+         VALUES (gen_random_uuid(), 'One year from creation', '', 1, 'created_at') RETURNING id",
+    )
+    .fetch_one(&core.db)
+    .await
+    .unwrap();
+    documents::set_retention(&core, &system(), id, false, Some(policy), "test")
+        .await
+        .unwrap();
+    // Created a year ago today at 9 p.m. in the organization's time zone
+    // (America/New_York), which is already the next day in UTC. Its year is
+    // up today, not tomorrow.
+    let tz: chrono_tz::Tz = core.config().timezone();
+    let today = chrono::Utc::now().with_timezone(&tz).date_naive();
+    let year_ago = today
+        .with_year(today.year() - 1)
+        .unwrap_or(today - chrono::Days::new(365));
+    let created = year_ago
+        .and_hms_opt(21, 0, 0)
+        .unwrap()
+        .and_local_timezone(tz)
+        .single()
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    sqlx::query("UPDATE documents SET created_at = $2 WHERE id = $1")
+        .bind(id)
+        .bind(created)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    let e = documents::deletion_eligibility(&core, id).await.unwrap();
+    assert_eq!(e.reason(), None, "{e:?}");
+    documents::delete(&core, &ctx, id, "past retention")
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

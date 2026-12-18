@@ -107,6 +107,65 @@ impl IntoResponse for ApiError {
 
 type ApiResult<T> = Result<T, ApiError>;
 
+/// The envelope code for an error status.
+fn error_code(status: StatusCode) -> &'static str {
+    match status {
+        StatusCode::UNAUTHORIZED => "unauthorized",
+        StatusCode::FORBIDDEN => "forbidden",
+        StatusCode::NOT_FOUND => "not_found",
+        StatusCode::CONFLICT => "conflict",
+        StatusCode::TOO_MANY_REQUESTS => "rate_limited",
+        StatusCode::SERVICE_UNAVAILABLE => "unavailable",
+        s if s.is_client_error() => "invalid",
+        _ => "internal",
+    }
+}
+
+/// Every API error is the JSON envelope, including the ones axum writes
+/// itself before a handler runs (a malformed query string, a body over the
+/// size limit, a wrong method), which are plain text. Integrations then need
+/// only one way to read an error.
+pub async fn json_errors(req: Request, next: Next) -> Response {
+    let res = next.run(req).await;
+    let status = res.status();
+    let is_json = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("application/json"));
+    if !(status.is_client_error() || status.is_server_error()) || is_json {
+        return res;
+    }
+    let (parts, body) = res.into_parts();
+    let text = axum::body::to_bytes(body, 4096).await.unwrap_or_default();
+    let message: String = String::from_utf8_lossy(&text)
+        .trim()
+        .chars()
+        .take(300)
+        .collect();
+    let message = if message.is_empty() {
+        status.canonical_reason().unwrap_or("error").to_lowercase()
+    } else {
+        message
+    };
+    let mut out = (
+        status,
+        Json(ErrorOut {
+            error: error_code(status).to_owned(),
+            message,
+        }),
+    )
+        .into_response();
+    // Keep headers such as `Allow` on a 405; the body's type and length are
+    // the new ones.
+    for (name, value) in &parts.headers {
+        if name != header::CONTENT_TYPE && name != header::CONTENT_LENGTH {
+            out.headers_mut().insert(name.clone(), value.clone());
+        }
+    }
+    out
+}
+
 // ---------------------------------------------------------------------------
 // Authentication, rate limiting, and the request log
 // ---------------------------------------------------------------------------

@@ -215,7 +215,7 @@ pub fn register_jobs(worker: Worker, core: &Core) -> Worker {
     }
     let (c1, c2) = (core.clone(), core.clone());
     worker
-        .handle(MIRROR_JOB, move |job| {
+        .handle_job(MIRROR_JOB, move |job| {
             let core = c1.clone();
             async move {
                 let id: Uuid = job
@@ -223,8 +223,10 @@ pub fn register_jobs(worker: Worker, core: &Core) -> Worker {
                     .get("document_id")
                     .and_then(|v| v.as_str())
                     .and_then(|s| s.parse().ok())
-                    .ok_or("missing document_id")?;
-                mirror_document(&core, id).await.map_err(|e| e.to_string())
+                    .ok_or(crate::jobs::JobError::permanent("missing document_id"))?;
+                mirror_document(&core, id)
+                    .await
+                    .map_err(|e| crate::jobs::JobError::from(e.to_string()))
             }
         })
         .handle(MIRROR_SWEEP_JOB, move |_| {

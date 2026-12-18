@@ -631,3 +631,44 @@ async fn api_rejects_unknown_visibility() {
         .unwrap();
     assert_eq!(n, 0);
 }
+
+/// Errors axum writes before a handler runs are the JSON envelope too.
+#[tokio::test]
+async fn every_api_error_is_the_json_envelope() {
+    let app = app().await;
+    let ops = directory::create_department(&app.core.db, &system(), "OPS", "Operations")
+        .await
+        .unwrap();
+    let (ada, _) = user(&app.core, "ada@example.org", Some(ops), None).await;
+    let t = token(&app, ada, &["documents:read", "documents:write"]).await;
+    let mut b = Browser::new(&app);
+
+    // A malformed query string.
+    let r = call(&mut b, "GET", "/api/v1/documents?page=abc", Some(&t), None).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(json(&r)["error"], "invalid", "{}", r.body);
+    assert!(!json(&r)["message"].as_str().unwrap().is_empty());
+
+    // A body that isn't JSON.
+    let r = call(
+        &mut b,
+        "POST",
+        "/api/v1/documents",
+        Some(&t),
+        Some("{not json"),
+    )
+    .await;
+    assert!(r.status.is_client_error(), "{}", r.status);
+    assert_eq!(json(&r)["error"], "invalid", "{}", r.body);
+
+    // A wrong method keeps its Allow header.
+    let r = call(&mut b, "DELETE", "/api/v1/documents", Some(&t), None).await;
+    assert_eq!(r.status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(json(&r)["error"], "invalid");
+    assert!(r.headers.get(header::ALLOW).is_some());
+
+    // The handlers' own errors are unchanged.
+    let r = call(&mut b, "GET", "/api/v1/documents", None, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(json(&r)["error"], "unauthorized");
+}

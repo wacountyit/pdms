@@ -1211,9 +1211,13 @@ pub async fn set_retention(
     reason: &str,
 ) -> CoreResult<()> {
     ctx.require(Capability::ManageRetention)?;
-    let mut conn = core.db.acquire().await?;
-    let d = fetch_live(&mut conn, id).await?;
-    drop(conn);
+    let doc_ref = access::load(core, id).await?.ok_or(CoreError::NotFound)?;
+    let mut tx = core.db.begin().await?;
+    // Lock the row and read the current values inside the transaction, so a
+    // deletion or another retention change can't slip in between, and the
+    // audit entry's "before" values are the ones actually replaced.
+    lock_row(&mut tx, id).await?;
+    let d = fetch_live(&mut tx, id).await?;
     if d.legal_hold == legal_hold && d.retention_policy_id == retention_policy_id {
         return Ok(());
     }
@@ -1223,8 +1227,6 @@ pub async fn set_retention(
             "enter a reason for the retention change",
         ));
     }
-    let doc_ref = access::load(core, id).await?.ok_or(CoreError::NotFound)?;
-    let mut tx = core.db.begin().await?;
     sqlx::query!(
         "UPDATE documents SET legal_hold = $2, retention_policy_id = $3, updated_at = now() WHERE id = $1",
         id,
@@ -1258,6 +1260,20 @@ pub async fn set_retention(
 
 /// Whether the document could be deleted today under its retention rule.
 pub async fn deletion_eligibility(core: &Core, id: Uuid) -> CoreResult<Eligibility> {
+    let mut conn = core.db.acquire().await?;
+    eligibility_on(core, &mut conn, id).await
+}
+
+/// Lock a document's row until the transaction ends.
+async fn lock_row(conn: &mut PgConnection, id: Uuid) -> CoreResult<()> {
+    sqlx::query_scalar!("SELECT id FROM documents WHERE id = $1 FOR UPDATE", id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(CoreError::NotFound)?;
+    Ok(())
+}
+
+async fn eligibility_on(core: &Core, conn: &mut PgConnection, id: Uuid) -> CoreResult<Eligibility> {
     let r = sqlx::query!(
         r#"SELECT d.legal_hold, d.created_at, d.effective_date, d.expiration_date, d.archived_at,
                   p.name AS "policy_name?", p.retain_years, p.basis AS "basis?: retention::RetentionBasis"
@@ -1267,7 +1283,7 @@ pub async fn deletion_eligibility(core: &Core, id: Uuid) -> CoreResult<Eligibili
             WHERE d.id = $1"#,
         id
     )
-    .fetch_optional(&core.db)
+    .fetch_optional(&mut *conn)
     .await?
     .ok_or(CoreError::NotFound)?;
     let rule = match (r.policy_name, r.basis) {
@@ -1278,19 +1294,18 @@ pub async fn deletion_eligibility(core: &Core, id: Uuid) -> CoreResult<Eligibili
         }),
         _ => None,
     };
-    let today = Utc::now()
-        .with_timezone(&core.config().timezone())
-        .date_naive();
+    let tz = core.config().timezone();
+    let local_day = |t: DateTime<Utc>| t.with_timezone(&tz).date_naive();
     Ok(retention::eligibility(
         rule.as_ref(),
         r.legal_hold,
         &retention::Dates {
-            created_at: Some(r.created_at),
+            created_on: Some(local_day(r.created_at)),
             effective_date: r.effective_date,
             expiration_date: r.expiration_date,
-            archived_at: r.archived_at,
+            archived_on: r.archived_at.map(local_day),
         },
-        today,
+        local_day(Utc::now()),
     ))
 }
 
@@ -1315,6 +1330,13 @@ pub async fn delete(core: &Core, ctx: &Ctx, id: Uuid, reason: &str) -> CoreResul
         }
     }
     let mut tx = core.db.begin().await?;
+    // Check again with the row locked: a legal hold set since the check above
+    // must still stop the deletion. The first check stays, so a refused
+    // deletion never moves the SharePoint folder.
+    lock_row(&mut tx, id).await?;
+    if let Some(why) = eligibility_on(core, &mut tx, id).await?.reason() {
+        return Err(CoreError::Conflict(why));
+    }
     let d = fetch_live(&mut tx, id).await?;
     sqlx::query!(
         "UPDATE documents SET deleted_at = now(), deleted_by = $2, updated_at = now() WHERE id = $1",

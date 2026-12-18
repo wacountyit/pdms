@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.last_review_date, d.next_review_date, d.renewal_date, d.expiration_date,\n                  coalesce(d.review_interval_months, t.review_interval_months) AS interval\n             FROM documents d JOIN document_types t ON t.id = d.document_type_id WHERE d.id = $1",
+  "query": "SELECT d.last_review_date, d.next_review_date, d.renewal_date, d.expiration_date,\n                  coalesce(d.review_interval_months, t.review_interval_months) AS interval\n             FROM documents d JOIN document_types t ON t.id = d.document_type_id\n            WHERE d.id = $1\n              FOR UPDATE OF d",
   "describe": {
     "columns": [
       {
@@ -67,5 +67,5 @@
       null
     ]
   },
-  "hash": "848dcf23ea41f003bb79c92ed197ea22bc2d2490c2e4f055a759f043731f1cb2"
+  "hash": "cbf5aa8d0337c4929f65b50e819f70326e212236eab4086e3d56edcdcb650653"
 }

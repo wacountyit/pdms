@@ -191,7 +191,8 @@ pub fn router(state: AppState) -> Router {
         .route("/reports/{key}", get(api::report))
         .route("/audit", get(api::audit))
         .fallback(|| async { api::ApiError::from(pdms_core::CoreError::NotFound) })
-        .route_layer(from_fn_with_state(state.clone(), api::guard));
+        .route_layer(from_fn_with_state(state.clone(), api::guard))
+        .layer(from_fn(api::json_errors));
 
     // Each handler here checks its own capability.
     let doc_admin_routes = Router::new()
@@ -482,8 +483,26 @@ pub fn router(state: AppState) -> Router {
         ))
         .layer(from_fn(middleware::http_metrics))
         .layer(DefaultBodyLimit::max(max_body))
-        .layer(TraceLayer::new_for_http())
+        .layer(TraceLayer::new_for_http().make_span_with(request_span))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
         .with_state(state)
+}
+
+/// The log span for one request. It carries the request ID, which the error
+/// page shows as "Reference", so a person's report can be matched to the log
+/// lines. The path is logged without its query string, which can hold tokens
+/// (calendar feed links, sign-in callbacks).
+fn request_span<B>(req: &axum::http::Request<B>) -> tracing::Span {
+    let id = req
+        .headers()
+        .get("x-request-id")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    tracing::info_span!(
+        "request",
+        method = %req.method(),
+        path = %req.uri().path(),
+        request_id = %id,
+    )
 }

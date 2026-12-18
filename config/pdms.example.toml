@@ -97,7 +97,17 @@ filter = "info"
 [worker]
 concurrency = 4
 poll_interval_ms = 1000
+# A claimed job is reserved for its worker this long. The worker renews it
+# while the job runs, so it only runs out if the worker stops.
 lease_seconds = 300
+# The longest one run of a job may take before it is stopped and retried
+# (0 = no limit). Well above any normal job.
+run_timeout_seconds = 3600
+# `pdms worker` serves /healthz (its health check) and /metrics (when
+# [server] metrics_enabled) here. docker-compose.yml sets 0.0.0.0:9091, which
+# is reachable only inside the Compose network.
+status_enabled = true
+status_bind = "127.0.0.1:9091"
 
 [workflow]
 # Separation of duties: the person who submits a document for review cannot

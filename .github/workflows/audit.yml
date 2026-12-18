@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 PDMS contributors
+#
+# Fails when a Rust dependency has a published security advisory. It also runs
+# every Monday, because advisories are published without any change to PDMS.
+# An advisory that doesn't affect PDMS is accepted in .cargo/audit.toml, with
+# the reason.
+
+name: Dependency audit
+
+on:
+  push:
+    branches: [main]
+    paths: ["Cargo.toml", "Cargo.lock", "crates/*/Cargo.toml", ".cargo/audit.toml", ".github/workflows/audit.yml"]
+  pull_request:
+    paths: ["Cargo.toml", "Cargo.lock", "crates/*/Cargo.toml", ".cargo/audit.toml", ".github/workflows/audit.yml"]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with: { tool: cargo-audit }
+      - run: cargo audit

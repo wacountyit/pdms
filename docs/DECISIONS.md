@@ -16,7 +16,10 @@ P4 (SharePoint access, change detection, and operations), with the owner's
 answers to its pre-flight questions. D-111 to D-116 were decided on 2026-10-23
 for S1 (settings in Administration). D-117 was decided on 2026-10-28 for GS
 (the Entra sync limited to one group). D-118 was decided on 2026-10-30 for DV
-(viewing documents in the browser).
+(viewing documents in the browser). D-119 records the owner's answers of
+2026-12-17 to the review of what is left before go-live, D-120 to D-122
+were decided while building H0 (the hotfixes that review found), and D-123
+when release tagging was set up the same day.
 New entries take the next number after the highest one on `main` and in
 open pull requests.
 Entries marked "design, not built" or "not done" are agreed but not yet
@@ -1231,9 +1234,115 @@ Amends D-027. Design: the DV
   download. `document.viewed` still means "opened the document page"
   (D-034).
 - **Phase 2** (Word, Excel, PowerPoint, OpenDocument, RTF and TIFF shown as
-  PDF through SharePoint's conversion) waits for the owner's answer (ROADMAP
-  §0.7). Phase 1 is done once the browser check on a county PC passes (plan
+  PDF through SharePoint's conversion) is decided after the pilot (D-119).
+  Phase 1 is done once the browser check on a county PC passes (plan
   Task 5).
+
+### D-119 What is left before go-live: the owner's answers — Accepted (2026-12-17)
+A review on 2026-12-17 of what PDMS still needs before go-live raised these
+questions. The owner's answers (each is "design, not built" unless it says
+otherwise):
+
+1. **Disposition comes in two steps.** Before go-live, a read-only **"Due
+   for disposition"** report lists documents whose retention period has
+   passed and that no legal hold covers. Bulk import brings in old documents,
+   and some will already be past retention, so the records officer needs to
+   see them from the start. The approval and destruction workflow follows
+   after go-live. The records officer is asked to confirm that this order
+   works for them.
+2. **"Requires signatures" is enforced.** A document whose type requires
+   signatures can't become Active until every signatory has signed, unless
+   someone allowed to approve it records an override with a reason. The
+   override is audited. Today the setting is only shown, so a document can
+   be approved with signers still pending.
+3. **Review approval becomes a gate, switched on per document type**, like
+   "requires legal review". Today approving a completed review changes only
+   the task's status and nothing waits for it. If no type turns it on, the
+   step is removed rather than left doing nothing.
+4. **Releases are published as images.** Tagged images go to the GitHub
+   container registry and the installer pins a version, so upgrading and
+   rolling back mean changing the tag instead of building from source on the
+   server. The repository is public, so publishing exposes nothing new.
+5. **The worker keeps its own container** and gets a small internal port for
+   its metrics and health (built in H0, D-120). Running only
+   `serve --with-worker` would be simpler, but a slow job would then slow
+   pages down.
+6. **Hard purge, for disposition (amends D-032).** Disposing of a document
+   deletes its file content, keeps the metadata tombstone, and writes a
+   destruction certificate into the audit chain.
+7. **Staff acknowledgement of policies is in scope**, after go-live.
+8. **DV phase 2** (Office files shown as PDF, D-118) is decided after the
+   pilot, depending on whether people ask for it.
+
+### D-120 The worker has its own status port — Accepted (built in H0, 2026-12-17)
+Follows D-119 item 5. The job metrics (`pdms_jobs_total`,
+`pdms_job_duration_seconds`, `pdms_audit_chain_intact`) are recorded in the
+process that runs the jobs. With the worker in its own container (D-001),
+nothing collected them, and its container had no health check.
+
+- `pdms worker` installs its own metrics recorder (when `[server]
+  metrics_enabled`) and serves `GET /healthz` and `GET /metrics` on `[worker]
+  status_bind`, default `127.0.0.1:9091`. `[worker] status_enabled = false`
+  turns it off.
+- **Healthy** means the claim loop has gone round within ten poll intervals
+  (at least a minute), or a job is running: the loop waits for a free slot
+  then, and every run has a time limit (D-121).
+- `docker-compose.yml` sets `0.0.0.0:9091` for the worker, which is reachable
+  only inside the Compose network (the port isn't published), and gives the
+  worker the health check `pdms healthcheck --addr 127.0.0.1:9091`.
+- `serve --with-worker` doesn't start the port: its jobs' metrics are on the
+  server's `/metrics` already.
+
+### D-121 Job leases are renewed; each run has a time limit; some failures are final — Accepted (built in H0, 2026-12-17)
+Amends D-006.
+
+- **Lease renewal.** A lease is no longer only a way to recover from a
+  crashed worker. While a handler runs, its worker renews the lease every
+  third of `[worker] lease_seconds`, so a job that runs longer than the lease
+  (OCR, a large SharePoint upload, a full Entra sync) is never claimed and
+  run a second time. If a renewal finds the lease gone, the run is left to
+  finish (stopping it halfway is worse), and `complete` refuses its success
+  as before.
+- **Time limit.** `[worker] run_timeout_seconds`, default 3600, stops a run
+  and retries it with the normal backoff, so a hung handler can't hold its
+  slot or stop the worker restarting after a settings change. `0` turns it
+  off. One hour is well above any normal job: the OCR call alone is capped at
+  300 seconds.
+- **Permanent failures.** `JobError::Permanent` sends a job straight to
+  `dead`. It is for jobs that can never succeed, such as a payload without a
+  field the handler needs, which used to retry 8 times over about a day.
+  Handlers registered with `handle` keep their `String` error, which always
+  means "retry", so their behaviour is unchanged.
+
+### D-122 Error pages give a reference; API errors are always JSON — Accepted (built in H0, 2026-12-17)
+- **Reference.** Error pages show the request ID (`X-Request-Id`) as
+  "Reference". Every log line written while the request is handled carries
+  the same ID in its span, as the audit entries already do, so a person's
+  report can be matched to the logs. The span logs the path **without** the
+  query string, because query strings can hold tokens (calendar feed links,
+  sign-in callbacks). JSON logs now include the current span (`span`).
+- **Color scheme.** Error pages use the signed-in person's color scheme
+  (D-098); before sign-in they are dark, the default.
+- **API errors.** Every error under `/api/v1` is the `{error, message}`
+  envelope, including the rejections axum writes itself before a handler
+  runs (a malformed query string, a body that isn't JSON or is too large, a
+  wrong method), which were plain text. The `Allow` header of a 405 is kept.
+
+### D-123 How releases are numbered and published — Accepted (2026-12-17)
+Starts D-119 item 4; the installer still builds from source until its own
+change is specified.
+
+- **Numbering.** One version for the workspace. Each release goes up by
+  `0.0.1`, and after `x.y.9` comes `x.(y+1).0`. `1.0.0` is go-live.
+- **A release is a tag** (`v1.2.3`) on a commit of `main` whose CI run passed,
+  pushed by a person (docs/RELEASING.md). The tag must match `Cargo.toml`,
+  `Cargo.lock` and a dated `CHANGELOG.md` section, or nothing is published.
+- **What is published:** a GitHub release with the Linux binary, built in the
+  same `rust:1.98-bookworm` image as the Docker image, so it runs on Debian 12
+  and later. Its notes are the version's changelog section. The release
+  workflows pin each action to a commit, because they can publish. Also the `pdms`
+  and `pdms-ocr` images in the GitHub container registry, each with an SBOM
+  and build provenance. Releases before 1.0 are marked as pre-releases.
 
 ## Open questions (configurable defaults; not blocking)
 

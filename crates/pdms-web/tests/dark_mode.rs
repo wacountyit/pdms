@@ -219,3 +219,36 @@ async fn theme_css_carries_the_dark_accent_shades() {
     assert!(css.contains(r#":root[data-theme="system"]"#), "{css}");
     assert!(css.contains("@media screen"), "print stays light: {css}");
 }
+
+/// An error page uses the person's color scheme and shows the request's
+/// reference, the ID in the server's log lines, for them to quote.
+#[tokio::test]
+async fn error_pages_follow_the_color_scheme_and_show_a_reference() {
+    let app = app().await;
+    let (_, secret) = user(&app.core, "ada@example.org", None, None).await;
+    let mut b = Browser::new(&app);
+    b.login("ada@example.org", &secret).await;
+    let home = b.get("/").await;
+    b.post(
+        "/account/appearance",
+        &[("_csrf", home.csrf().as_str()), ("color_scheme", "light")],
+    )
+    .await;
+
+    let r = b
+        .get("/documents/00000000-0000-7000-8000-000000000000")
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert!(
+        r.body.contains(r#"<html lang="en" data-theme="light">"#),
+        "{}",
+        r.body
+    );
+    let id = r
+        .headers
+        .get("x-request-id")
+        .and_then(|v| v.to_str().ok())
+        .unwrap()
+        .to_owned();
+    assert!(r.body.contains(&format!("Reference <code>{id}</code>")));
+}

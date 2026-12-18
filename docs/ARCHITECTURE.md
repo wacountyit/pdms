@@ -1,8 +1,8 @@
 # Architecture
 
 Self-hosted Policy and Document Management System (PDMS): the system of record
-for policies, contracts, partnership agreements, and other dated documents, plus
-personnel appointments. Organization-neutral; the display name is set at install
+for policies, contracts, interlocal agreements (ILAs), and other dated
+documents, plus personnel appointments. Organization-neutral; the display name is set at install
 time (default: "Policy and Document Management System").
 
 Status: **Phases 0–5 complete.** This document describes the system as built.
@@ -100,7 +100,12 @@ committed so CI builds without a live database.
 
 Tower layers, outermost first:
 
-1. Request ID (generated, propagated as `X-Request-Id`), tracing span (JSON logs)
+1. Request ID (generated, propagated as `X-Request-Id`), tracing span with the
+   request ID and the path without its query string (JSON logs carry it as
+   `span`). Error pages show the ID as "Reference", through a task-local scope
+   that `client_info` opens and the session extractor adds the person's color
+   scheme to (D-122). Under `/api/v1`, `json_errors` puts every error that
+   isn't JSON yet (axum's own rejections) into the `{error, message}` envelope
 2. Body size limit
 3. Prometheus request metrics (by matched route, not raw path)
 4. Security headers: strict CSP (`default-src 'self'`; no inline script; HTMX
@@ -276,6 +281,16 @@ Schema: `migrations/0001_foundation.sql` (`audit_log`, `audit_chain_head`).
   backoff with jitter, and a `dead` state after `max_attempts`. Built in-house
   rather than with `apalis` for full control over idempotency keys and leases
   (D-006).
+- While a handler runs, the worker renews its lease every third of
+  `lease_seconds`, so a long job is never claimed twice; each run is limited
+  to `run_timeout_seconds` and then retried. A handler registered with
+  `handle_job` can return `JobError::Permanent` to send a job straight to
+  `dead` (a payload that can never work); `handle` keeps the plain `String`
+  error, which always retries (D-121).
+- `pdms worker` serves `/healthz` and `/metrics` on `[worker] status_bind`
+  (`jobs::WorkerStatus`: healthy while the claim loop goes round or a job
+  runs). The job metrics are recorded in the worker process, so they are only
+  on this port when the worker runs on its own (D-120).
 - **Planner** (`notifications::plan`, every 15 minutes, plus `pdms run-scheduler`).
   Each run:
   1. moves documents among Active, Renewal Due, Overdue, and Expired from
@@ -486,7 +501,8 @@ run).
   linear).
 - DB tests run as `pdms_app` and assert that UPDATE, DELETE, and TRUNCATE on
   the audit table fail; `verify-audit` detects a superuser-modified row.
-- Health (`/healthz`), readiness (`/readyz`, checks DB), and `/metrics`.
+- Health (`/healthz`), readiness (`/readyz`, checks DB), and `/metrics`; the
+  worker's own `/healthz` and `/metrics` on its status port (D-120).
 
 ## 14. Phase 1 deliverables and tests (done)
 

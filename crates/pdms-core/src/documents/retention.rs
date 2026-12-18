@@ -2,7 +2,7 @@
 // Copyright (C) 2026 PDMS contributors
 //! Whether a document may be deleted under its retention policy and legal hold.
 
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
@@ -54,13 +54,16 @@ pub struct Rule {
     pub basis: RetentionBasis,
 }
 
-/// Dates a retention rule can be measured from.
+/// Dates a retention rule can be measured from. `created_on` and
+/// `archived_on` are calendar days in the organization's time zone, like
+/// "today": a record created at 7 p.m. local time belongs to that day, not to
+/// the next day in UTC.
 #[derive(Clone, Debug, Default)]
 pub struct Dates {
-    pub created_at: Option<DateTime<Utc>>,
+    pub created_on: Option<NaiveDate>,
     pub effective_date: Option<NaiveDate>,
     pub expiration_date: Option<NaiveDate>,
-    pub archived_at: Option<DateTime<Utc>>,
+    pub archived_on: Option<NaiveDate>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,10 +121,10 @@ pub fn eligibility(
         };
     };
     let start = match rule.basis {
-        RetentionBasis::CreatedAt => dates.created_at.map(|t| t.date_naive()),
+        RetentionBasis::CreatedAt => dates.created_on,
         RetentionBasis::EffectiveDate => dates.effective_date,
         RetentionBasis::ExpirationDate => dates.expiration_date,
-        RetentionBasis::ArchivedAt => dates.archived_at.map(|t| t.date_naive()),
+        RetentionBasis::ArchivedAt => dates.archived_on,
     };
     let Some(start) = start else {
         return Eligibility::BasisMissing {

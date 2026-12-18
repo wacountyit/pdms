@@ -727,7 +727,13 @@ consistent for everyone who filters by it:
 - **Seeded policies:** placeholders only. Confirm them against your records
   retention schedule.
 - **Per-document overrides:** a document can override its type's policy, and
-  a legal hold blocks deletion regardless of policy.
+  a legal hold blocks deletion regardless of policy. A hold placed while
+  someone is deleting the document still stops the deletion.
+- **Dates:** "N years after record creation" or "after archiving" counts from
+  the calendar day in your organization's time zone (`[org] timezone`), the
+  same day the document page shows. Before 2026-12-17 it counted from the
+  day in UTC, so a document created in the evening could be kept one day
+  longer than its policy said.
 
 ### File storage and virus scanning
 
@@ -1219,7 +1225,10 @@ a shared mailbox:
 - **Export → CSV or JSON** (Auditors only). The export itself is logged. CSV cells
   that begin with formula characters are neutralized for spreadsheet safety.
 - **Verify integrity** recomputes the hash chain. The worker also verifies it
-  nightly and logs an `AUDIT CHAIN BREAK` error if anything is wrong.
+  nightly. If anything is wrong it logs an `AUDIT CHAIN BREAK` error, sets the
+  `pdms_audit_chain_intact` metric to 0, and sends every administrator the
+  notice "The audit log failed its integrity check", in PDMS and by email.
+  The notice is sent once for each break, not every night.
 
 Command line (exit code 2 if the chain is broken, useful for monitoring):
 
@@ -1239,13 +1248,42 @@ numbers, and investigate.
 
 | Need | How |
 |---|---|
-| Health | `GET /healthz` (process up), `GET /readyz` (database reachable) |
-| Metrics | `GET /metrics` (Prometheus; block it at the proxy for outside users) |
-| Logs | `docker compose logs -f app worker`: JSON lines with request IDs |
+| Health | `GET /healthz` (process up), `GET /readyz` (database reachable). The worker has its own: see "Background jobs" below. `docker compose ps` shows both containers as `healthy` |
+| Metrics | `GET /metrics` (Prometheus; block it at the proxy for outside users). The worker's job metrics are on its own port, `http://worker:9091/metrics`, inside the Compose network |
+| Logs | `docker compose logs -f app worker`: JSON lines. Each line written while a request is handled has a `span` with the request's `request_id` and `path` |
+| A person reports an error | Error pages show **Reference** followed by an ID. Search the logs for it (`docker compose logs app \| grep <ID>`) and the audit log's request ID for the same value |
 | Validate configuration | `docker compose run --rm app check-config` (secrets redacted) |
 | Verify files and audit chain | `docker compose run --rm app verify-integrity` (exit code 2 on problems; see BACKUP.md) |
 | Back up / restore | `deploy/backup/pdms-backup.sh`, `deploy/backup/pdms-restore.sh` (see BACKUP.md) |
 | Upgrade | `git pull && ./install.sh`. The installer keeps your settings and secrets, asks only about new options, rebuilds, applies database migrations (the `migrate` service runs before `app` and `worker`; the app refuses to start against an outdated schema), and restarts what changed. Back up first. |
+
+### Background jobs
+
+The `worker` container runs reminders, email, OCR, webhooks, SharePoint
+mirroring and the Entra sync as jobs in the database.
+
+- **Health and metrics.** The worker answers `GET /healthz` and `GET /metrics`
+  on port 9091 inside the Compose network; the port is not published on the
+  host. Its health check fails when its job loop has stopped going round
+  (ten poll intervals, at least a minute) while no job is running. The job
+  metrics (`pdms_jobs_total` by kind and outcome, `pdms_job_duration_seconds`,
+  `pdms_audit_chain_intact`) are only there, not on the app's `/metrics`,
+  because the worker is a separate process. With your own Prometheus on the
+  same Docker network, scrape `worker:9091`. To turn the port off, set
+  `[worker] status_enabled = false` and remove the worker's `healthcheck` in a
+  `docker-compose.override.yml`.
+- **Long jobs.** A job is reserved for one worker for `[worker]
+  lease_seconds` (300), and the worker renews that while the job runs, so a
+  long job (a large SharePoint upload, a full Entra sync) is never started a
+  second time by another worker. A run that takes longer than `[worker]
+  run_timeout_seconds` (3600, one hour) is stopped and tried again later, so
+  a hung job can't block the worker. `0` turns the limit off.
+- **Failures.** A failed job is retried with growing waits (30 seconds,
+  doubling, up to 6 hours) and marked `dead` after 8 attempts. A job that can
+  never succeed, for example because it refers to something that no longer
+  exists, is marked `dead` at once instead of retrying for a day. In the
+  metrics, outcome `timeout` counts runs stopped by the time limit, and
+  `dead` the jobs given up.
 
 ### Backups
 

@@ -1,7 +1,7 @@
 # Policy and Document Management System (PDMS)
 
-A self-hosted system of record for policies, contracts, partnership agreements,
-and any other official document with review, renewal, or expiration dates. It
+A self-hosted system of record for policies, contracts, interlocal agreements
+(ILAs), and any other official document with review, renewal, or expiration dates. It
 notifies the right people before those dates, tracks board and committee
 appointments, enforces per-document and per-department access control, and
 keeps a tamper-evident audit trail of every action.
@@ -28,6 +28,11 @@ redesign, and more), with what is done and what remains, is in
 [docs/ROADMAP.md, section 0](docs/ROADMAP.md#0-where-things-stand).
 Start there if you are picking up the work, and read [CLAUDE.md](CLAUDE.md)
 for the rules and commands that apply to every change.
+
+**Releases and changes:** [CHANGELOG.md](CHANGELOG.md) lists what changed in
+each version; [docs/RELEASING.md](docs/RELEASING.md) explains how a release is
+tagged and published. To report a security problem, see
+[SECURITY.md](SECURITY.md).
 
 ## Install
 

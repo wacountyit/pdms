@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 PDMS contributors
-use std::sync::{LazyLock, PoisonError, RwLock};
+use std::future::Future;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 
 use askama::Template;
 use axum::http::{StatusCode, header};
@@ -63,6 +64,59 @@ fn branding() -> (String, String) {
         .clone()
 }
 
+/// What an error page needs to know about the request it answers, which it
+/// renders without: the request ID, so the person can quote it to support
+/// (it is in the server's log lines too), and their color scheme, once the
+/// session is known.
+#[derive(Debug, Default)]
+pub(crate) struct RequestScope {
+    request_id: Option<String>,
+    color_scheme: Mutex<Option<String>>,
+}
+
+tokio::task_local! {
+    static REQUEST: Arc<RequestScope>;
+}
+
+/// Run `f` (the rest of the request) with its scope set.
+pub(crate) async fn with_request_scope<F: Future>(request_id: Option<String>, f: F) -> F::Output {
+    let scope = Arc::new(RequestScope {
+        request_id,
+        color_scheme: Mutex::new(None),
+    });
+    REQUEST.scope(scope, f).await
+}
+
+/// Called once the signed-in person's session is loaded.
+pub(crate) fn remember_color_scheme(scheme: &str) {
+    let _ = REQUEST.try_with(|r| {
+        *r.color_scheme
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(scheme.to_owned());
+    });
+}
+
+/// The request ID, and the color scheme for `<html data-theme>`: the
+/// person's own, or dark (the default, D-098) before anyone has signed in.
+fn request_details() -> (Option<String>, String) {
+    REQUEST
+        .try_with(|r| {
+            let scheme = r
+                .color_scheme
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            (r.request_id.clone(), scheme)
+        })
+        .map(|(id, scheme)| {
+            let scheme = scheme
+                .filter(|s| matches!(s.as_str(), "dark" | "light" | "system"))
+                .unwrap_or_else(|| "dark".to_owned());
+            (id, scheme)
+        })
+        .unwrap_or_else(|_| (None, "dark".to_owned()))
+}
+
 #[derive(Template)]
 #[template(path = "error.html")]
 struct ErrorPage<'a> {
@@ -71,16 +125,21 @@ struct ErrorPage<'a> {
     status: u16,
     title: &'a str,
     message: &'a str,
+    color_scheme: &'a str,
+    request_id: Option<&'a str>,
 }
 
 pub fn error_page(status: StatusCode, title: &str, message: &str) -> Response {
     let (org_name, theme_version) = branding();
+    let (request_id, color_scheme) = request_details();
     let page = ErrorPage {
         org_name: &org_name,
         theme_version: &theme_version,
         status: status.as_u16(),
         title,
         message,
+        color_scheme: &color_scheme,
+        request_id: request_id.as_deref(),
     };
     match page.render() {
         Ok(html) => (status, Html(html)).into_response(),

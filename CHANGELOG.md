@@ -1,0 +1,77 @@
+# Changelog
+
+Notable changes to PDMS, newest first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Add each change under
+**[Unreleased]** in the same commit as the change. A release moves them under
+its version and date.
+
+Write for county IT administrators: say what changed, what they would notice,
+and anything they must do when upgrading. Security fixes say only that a
+security problem was fixed and which version to upgrade to (SECURITY.md).
+
+## [Unreleased]
+
+### Upgrading
+- Run `git pull && ./install.sh` as usual, after a backup. Nothing to set up:
+  the new settings have defaults, and older `config/pdms.toml` files keep
+  working.
+- The `worker` container now has a health check; `docker compose ps` shows it
+  as `healthy` once it has started.
+- JSON log lines written during a web request now include a `span` object
+  with the request's `request_id` and `path`. If something parses the logs,
+  it sees one new key; nothing was removed.
+
+### Added
+- The worker serves its own health check and job metrics on port 9091, inside
+  the Compose network only (`http://worker:9091/metrics`). Until now the job
+  metrics were lost when the worker ran in its own container. Turn it off with
+  `[worker] status_enabled = false`.
+- Administrators are notified, in PDMS and by email, when the nightly audit
+  log check finds a problem, once for each problem.
+- Error pages show a **Reference** to quote to support; the same ID is in the
+  server's log lines and in the audit log.
+- `[worker] run_timeout_seconds` (default one hour, `0` for no limit): a job
+  that runs longer is stopped and tried again later.
+- `SECURITY.md`: how to report a security problem privately, what happens
+  next, and what is in scope.
+- A dependency audit in CI (`.github/workflows/audit.yml`), on every change to
+  the dependencies and every Monday.
+- Release workflows: pushing a tag such as `v0.1.1` publishes a GitHub release
+  with the Linux binary, and the `pdms` and `pdms-ocr` images in the GitHub
+  container registry (docs/RELEASING.md). Servers still build from source
+  with `./install.sh` for now.
+- This changelog.
+
+### Changed
+- Updated dependencies, including the libraries that read uploaded PDF and
+  Word files, send email, and make secure connections. This fixes security
+  problems; upgrading is recommended.
+- A long-running job keeps its reservation while it runs, so another worker
+  never starts it a second time.
+- A job that can never succeed (for example, one about a record that no
+  longer exists) stops at once, instead of retrying for about a day.
+- Every API error is the JSON `{error, message}` envelope, including a
+  malformed query string, a body that isn't JSON, and a wrong method.
+- Error pages use the person's own color scheme instead of always dark.
+- Retention measured from creation or archiving counts the calendar day in
+  your time zone, not in UTC, so a document created in the evening is no
+  longer kept one day longer than its policy.
+- `.gitignore` and `.dockerignore` keep more kinds of secrets, keys and
+  backups out of the repository and the image build.
+
+### Fixed
+- Two people completing the same review or renewal task at the same moment
+  recorded it twice (two audit entries and two schedule changes). The second
+  is now told the task is already finished. Starting and approving a task are
+  protected the same way.
+- A legal hold placed while someone was deleting the document didn't stop the
+  deletion. The deletion now checks again once it has the document locked.
+  The "before" values in a retention change's audit entry now always match
+  what was replaced.
+
+## Before this changelog
+
+Work up to 2026-10-30 (the original phases 0–5, SharePoint storage, the Entra
+ID sync, settings in Administration, the two UI redesigns and viewing documents
+in the browser) is recorded in [docs/ROADMAP.md](docs/ROADMAP.md) §0.1 and
+[docs/DECISIONS.md](docs/DECISIONS.md).

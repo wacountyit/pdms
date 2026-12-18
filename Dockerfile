@@ -17,9 +17,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # Minimal Debian runtime from Docker Hub (widely mirrored), running as a
 # fixed non-root UID. rustls and embedded tz data mean no extra packages.
 FROM debian:bookworm-slim
+# `source` links an image published to the GitHub container registry to this
+# repository. The release workflow adds the version and commit
+# (.github/workflows/docker-release.yml).
 LABEL org.opencontainers.image.title="PDMS" \
       org.opencontainers.image.description="Policy and Document Management System" \
-      org.opencontainers.image.licenses="AGPL-3.0-or-later"
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.source="https://github.com/wacountyit/pdms"
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin pdms \
  && install -d -o 10001 -g 10001 -m 0750 /var/lib/pdms /var/lib/pdms/blobs /var/lib/pdms/spool
 COPY --from=build /pdms /usr/local/bin/pdms

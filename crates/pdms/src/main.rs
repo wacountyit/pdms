@@ -14,6 +14,8 @@ use pdms_core::model::UserStatus;
 use pdms_core::{Config, Core, Ctx, directory};
 use tokio::sync::watch;
 
+mod worker_status;
+
 #[derive(Parser)]
 #[command(
     name = "pdms",
@@ -153,10 +155,13 @@ fn init_logging(config: &Config) {
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(&config.log.filter));
     let builder = tracing_subscriber::fmt().with_env_filter(filter);
     match config.log.format {
+        // The current span carries a request's ID and path ("span" in each
+        // line), so a log line can be matched to an error page's reference.
         LogFormat::Json => builder
             .json()
             .flatten_event(true)
-            .with_current_span(false)
+            .with_current_span(true)
+            .with_span_list(false)
             .init(),
         LogFormat::Pretty => builder.init(),
     }
@@ -225,11 +230,46 @@ async fn run(
         }
         Command::Serve { with_worker } => serve(config, with_worker).await?,
         Command::Worker => {
+            // The jobs record their metrics through this recorder; without it
+            // they would go nowhere in a worker running as its own process.
+            let metrics = if config.server.metrics_enabled {
+                Some(
+                    metrics_exporter_prometheus::PrometheusBuilder::new()
+                        .install_recorder()
+                        .context("installing metrics recorder")?,
+                )
+            } else {
+                None
+            };
             let core = connect(config).await?;
             let (tx, rx) = watch::channel(false);
             tokio::spawn(shutdown_signal(tx));
             let settings = pdms_core::settings::watch(core.clone());
-            pdms_core::maintenance::run_worker(core, rx, settings).await;
+            let status = std::sync::Arc::new(pdms_core::jobs::WorkerStatus::default());
+            let w = core.config().worker.clone();
+            let status_port = w.status_enabled.then(|| {
+                let stale = worker_status::stale_after(std::time::Duration::from_millis(
+                    w.poll_interval_ms,
+                ));
+                let serving = worker_status::serve(
+                    w.status_bind,
+                    status.clone(),
+                    stale,
+                    metrics,
+                    rx.clone(),
+                );
+                tokio::spawn(async move {
+                    // The jobs still run without it; only the health check and
+                    // the metrics are missing, so say so and carry on.
+                    if let Err(e) = serving.await {
+                        tracing::error!(error = format!("{e:#}"), bind = %w.status_bind, "the worker status port can't be served");
+                    }
+                })
+            });
+            pdms_core::maintenance::run_worker_with_status(core, rx, settings, status).await;
+            if let Some(port) = status_port {
+                let _ = port.await;
+            }
         }
         Command::CreateAdmin {
             email,

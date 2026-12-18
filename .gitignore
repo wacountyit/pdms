@@ -20,6 +20,10 @@ cobertura.xml
 .env
 .env.*
 !.env.example
+.envrc
+.direnv/
+.netrc
+*.secret
 /config/pdms.toml
 /config/Caddyfile
 /docker-compose.override.yml
@@ -28,6 +32,15 @@ cobertura.xml
 *.p12
 *.pfx
 *.crt
+*.cer
+*.der
+*.csr
+*.jks
+*.keystore
+*.kdbx
+id_rsa*
+id_ecdsa*
+id_ed25519*
 !deploy/**/*.example.crt
 
 # --- Runtime data, backups, and exports --------------------------------------------
@@ -35,11 +48,23 @@ cobertura.xml
 /backups/
 *.dump
 *.sql.gz
+# A backup written into the repository folder by mistake, and encrypted
+# copies of one (docs/BACKUP.md).
+/roles.sql
+/INFO
+/SHA256SUMS
+*.gpg
+*.age
+*.enc
 pdmsdata.tar
 config-secrets.tar
 audit-forward.jsonl
 records-request-*.zip
+# Reports and exports downloaded from PDMS can hold real records.
+/*.csv
+/*.xlsx
 *.eml
+*.msg
 *.log
 
 # --- Local development and tests -----------------------------------------------------
@@ -49,6 +74,13 @@ records-request-*.zip
 /playwright-report/
 /test-results/
 .claude/settings.local.json
+CLAUDE.local.md
+.claude/worktrees/
+# Python caches and virtual environments (tools/ui-screenshots)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 
 # --- Editors and operating systems -----------------------------------------------------
 .idea/

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_tasks SET status = CASE WHEN status = 'overdue' THEN 'overdue'::task_status ELSE 'initiated'::task_status END,\n                initiated_by = $2, initiated_at = now(), updated_at = now()\n          WHERE id = $1 AND status IN ('open', 'overdue')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f7e91af56d20ed6c86bff749db7abe2cc8642f4b3483705b7cbce84bb42510df"
+}
