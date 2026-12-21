@@ -14,7 +14,7 @@ record**. Read it first if you are picking up the work.
 
 ## 0. Where things stand
 
-Last updated 2026-12-17.
+Last updated 2026-12-21.
 
 ### 0.1 Done
 
@@ -189,6 +189,29 @@ Last updated 2026-12-17.
   `GroupMember.Read.All` grant there. The
   [spec](superpowers/specs/2026-10-27-entra-sync-group-scope-design.md) and
   [plan](superpowers/plans/2026-10-29-entra-sync-group-scope.md) describe it.
+- **H0, hotfixes from the 2026-12-17 review** (2026-12-18, by the owner with
+  Claude; small fixes, so no spec). Released as **0.1.1**, the first tagged
+  release; CI, the dependency audit and both release workflows passed on it.
+  It brings:
+  - dependency updates, and `cargo audit` in CI on every dependency change
+    and every Monday;
+  - review tasks that can't be completed twice; deletion and retention
+    changes checked inside their transaction; retention dates counted in the
+    local time zone;
+  - job leases renewed while a job runs, a time limit per run
+    (`[worker] run_timeout_seconds`), and failures that can't succeed sent
+    straight to `dead` (D-121);
+  - the worker's own health check and metrics port, 9091 (D-120), and an
+    admin notice when the audit chain breaks;
+  - a **Reference** on error pages that matches the request ID in the logs,
+    API errors always in the JSON envelope, and error pages in the person's
+    own color scheme (D-122);
+  - SECURITY.md, CHANGELOG.md and the release workflows (D-123,
+    [RELEASING.md](RELEASING.md)).
+
+  With H0, `cargo test --workspace` gives 616 passed, 0 failed, and 5
+  ignored. Upgrading is `git pull && ./install.sh` after a backup; the
+  CHANGELOG's 0.1.1 "Upgrading" notes list what an administrator will see.
 - **Upgrading after S1:** `git pull && ./install.sh` as usual. It offers to
   move the sign-in, email, SharePoint, OCR and virus-scanning settings into
   Administration (back up first: they then live in the database, encrypted
@@ -223,7 +246,6 @@ only place that shows work in flight.
 | Work | Who | State | Where I stopped | Updated |
 |---|---|---|---|---|
 | §0.5 item 1: SharePoint live test, continued | WACountyIT | Paused since 2026-10-27, after the upgrade and Test with the full-control check. The owner, 2026-12-17: it resumes first, by whoever has access to the test server | Next: B6 to B9 in SHAREPOINT_SETUP.md, then §1.2 | 2026-12-17 |
-| H0: hotfixes from the 2026-12-17 review (§0.3) | the owner, with Claude | Build: **Done** (2026-12-17), including release tagging (D-123). Shipped in 0.1.1, the first release (2026-12-18) | Next: once the v0.1.1 release workflows pass, move H0 to §0.1 and remove this row | 2026-12-17 |
 | §0.5 item 5: DV, viewing documents in the browser | wc-sstevens (the owner, with Claude) | Spec: **Done** (phase 1 approved 2026-10-30; phase 2 waits, §0.7). Plan: **Done** (2026-10-30). Build: **Done** (2026-10-30): Tasks 1 to 4, each reviewed, then a whole-build review; SharePoint files are now refused while paused, and checked in full before they are shown. Browser check (plan Task 5): **Not started**, the owner's | Next: the owner's browser check on a county PC (plan Task 5), including one PDF and one JPEG on an iPhone or iPad. When it passes, DV phase 1 moves to §0.1. Phase 2 waits for the owner (§0.7) | 2026-10-30 |
 
 §0.5 lists what can start next.
@@ -270,10 +292,10 @@ taken up.
 | S1 | **Settings in Administration** | Set up, change, test and check Microsoft sign-in, email, the Microsoft 365 connection (with the Graph certificate made in PDMS), SharePoint storage, the Entra ID user sync, OCR and virus scanning on admin pages instead of `./install.sh --configure`; the installer is for the first installation | **Done** (2026-10-23; migration `0015`, D-111 to D-116) | [spec](superpowers/specs/2026-10-23-admin-settings-design.md), [plan](superpowers/plans/2026-10-23-admin-settings.md) |
 | GS | **Entra sync limited to one group** | When a group is set, only its members (nested groups count) get PDMS accounts; people removed from it are departed; sign-in refused for non-members. Lets IT control who uses PDMS with one Entra group (cloud, or an AD group synced to Entra). Amends D-086 and D-096 | **Done** (2026-10-29; migration `0016`, D-117). The owner's answers are in the spec's §9: people back in the group are reactivated automatically, at the next run or at sign-in; a refused sign-in says why; **Depart these N people** finishes a held-back first narrowing; the P2 mapping race is fixed | [spec](superpowers/specs/2026-10-27-entra-sync-group-scope-design.md), [plan](superpowers/plans/2026-10-29-entra-sync-group-scope.md) |
 | DV | **Viewing documents in the browser** | A **View** button that opens a document's file in a new browser tab instead of downloading it, with the same permission check and audit as a download (`document.downloaded`, with `disposition: inline`). Phase 1: PDF and images (PNG, JPEG, GIF, WebP), shown by the browser's own viewer under a stricter policy with a sandbox. Only listed types, because a file shown in the browser opens as a page on PDMS's own address. Phase 2, if the owner approves after the pilot: Word, Excel, PowerPoint, OpenDocument, RTF and TIFF shown as PDF through SharePoint's conversion | Phase 1 (PDFs and images) approved and built 2026-10-30. Its browser check is done in Chromium and Firefox; Edge, Chrome and Firefox on a county PC are next (plan Task 5). Phase 2 (Office files as PDF) is decided after the pilot (D-119) | [spec](superpowers/specs/2026-10-30-document-viewing-design.md), [plan](superpowers/plans/2026-10-30-document-viewing.md) |
-| H0 | **Hotfixes from the 2026-12-17 review** | Dependency updates and `cargo audit` in CI; review tasks completed twice; deletion and retention changes checked inside their transaction; retention dates in the local time zone; jobs: lease renewal, a time limit per run, failures that can't succeed go straight to `dead`; the worker's metrics and health port; an admin notice when the audit chain breaks; the request ID in logs and on the error page; API errors always in the JSON envelope; the error page follows the person's color scheme; SECURITY.md and CHANGELOG.md | In progress (2026-12-17). Small fixes, so no spec, approved by the owner 2026-12-17 | D-119 to D-123 |
+| H0 | **Hotfixes from the 2026-12-17 review** | Dependency updates and `cargo audit` in CI; review tasks completed twice; deletion and retention changes checked inside their transaction; retention dates in the local time zone; jobs: lease renewal, a time limit per run, failures that can't succeed go straight to `dead`; the worker's metrics and health port; an admin notice when the audit chain breaks; the request ID in logs and on the error page; API errors always in the JSON envelope; the error page follows the person's color scheme; SECURITY.md and CHANGELOG.md | **Done** (2026-12-18; released as 0.1.1, §0.1). Small fixes, so no spec, approved by the owner 2026-12-17 | D-119 to D-123 |
 | — | **Security fixes** | Findings from the private 2026-10-14 review | Not started. Can run alongside 1–5. High and Medium items must be fixed before go-live. The owner holds the findings and hands them out, starting with the areas H0 touches (dependencies and background jobs), decided 2026-12-17 | private |
 | — | **Due for disposition report** | A read-only report of documents past retention and not under a legal hold, for the records officer (D-119) | Not started; needs a spec. **Before go-live** | — |
-| — | **Published release images** | Tagged images in the GitHub container registry, pinned by the installer (D-119) | Release workflows built 2026-12-17 with H0 (D-123, [RELEASING.md](RELEASING.md)). The first release, 0.1.1, was prepared 2026-12-18. The installer using the published images still needs a spec. Before go-live | D-123 |
+| — | **Published release images** | Tagged images in the GitHub container registry, pinned by the installer (D-119) | Release workflows built 2026-12-17 with H0 (D-123, [RELEASING.md](RELEASING.md)). The first release, 0.1.1, was published 2026-12-18. The installer using the published images still needs a spec. Before go-live | D-123 |
 | later | **Records completeness** | Disposition approval and destruction with hard purge; "requires signatures" enforced; review approval as a per-type gate; staff acknowledgement of policies (all D-119) | Not started; each needs a spec. After go-live | — |
 | later | Public records (FOIA/PIA) requests | Build on the existing records-request packages | Idea | — |
 | — | **First administrator account** | Change how the installer creates the first administrator | Decided 2026-10-28: email becomes optional for the break-glass administrator the installer creates. Not started; needs a short spec, because every account needs an email today (`users.email` is required and unique) | — |
@@ -315,8 +337,6 @@ In progress → Done.
 Whoever is free takes the first unclaimed item below whose prerequisites are
 met, unless the owner says otherwise. Claim it (§0.1a) before you start.
 
-0. **H0, hotfixes from the 2026-12-17 review** (§0.3). Claimed 2026-12-17.
-
 1. **SharePoint live test, continued.** The site, the app and the grant are
    ready, the first upload works, and the setup-flow fixes it found are in
    (§0.1). First, after upgrading the test server, choose **Test**: it
@@ -347,24 +367,24 @@ Two pieces of work that share a row can conflict. When you claim something,
 add a column for it with what it changes in each row, and check the other
 columns first. If your work and claimed work share a row, agree the order
 with the owner first. (P3, P4 and S1 are done, so their columns were removed
-on 2026-10-23, and GS's on 2026-10-29. DV, claimed 2026-10-30, has the only
-column: the SharePoint live test changes no files unless it finds a fix.) Paths are
-under `crates/pdms-web/` unless they start with `crates/` or name a
+on 2026-10-23, GS's on 2026-10-29, and H0's on 2026-12-21. DV, claimed
+2026-10-30, has the only column: the SharePoint live test changes no files
+unless it finds a fix.) Paths are under `crates/pdms-web/` unless they start with `crates/` or name a
 top-level folder.
 
-| Files | DV (viewing documents in the browser, phase 1) | H0 (hotfixes, 2026-12-17) |
-| --- | --- | --- |
-| Admin pages: `templates/admin/*` and their handlers in `src/routes/` (`admin.rs`, `doc_admin.rs`, `schedule.rs`, `integrations.rs`, `collab.rs`, `branding.rs`, `sharepoint_admin.rs`, `microsoft365.rs`, `sign_in.rs`, `system_settings.rs`) | | |
-| Shell: `templates/base.html`, `templates/partials/nav.html`, `static/app.css`, and `Layout` and `admin_home` in `src/views.rs` | `static/app.css`: spacing in the Files table's actions cell, if needed | `templates/error.html` (color scheme, reference) |
-| Route table: `src/lib.rs`, `src/routes/mod.rs` | one route: `/documents/{id}/versions/{n}/view`; also `src/middleware.rs` (the view policy), which no row lists | `src/lib.rs` (request log span, API error layer); `src/middleware.rs` (`client_info` request scope); `src/session.rs` (color scheme) |
-| Document page and forms: `templates/documents/*`, `src/routes/documents.rs` | `show.html` (View links, the paused-file notice); `documents.rs` (`view_version`, `file_response`, `VersionRow.viewable`) | |
-| Web errors and API: `src/error.rs`, `src/routes/api.rs` | | `error.rs` (request scope, reference); `api.rs` (`json_errors`) |
-| Web tests: `crates/pdms-web/tests/` | `documents.rs`, `sharepoint_admin.rs` | `phase4.rs`, `dark_mode.rs` |
-| `crates/pdms-core`: documents, storage, OCR, exports, integrity, `sharepoint/` | new `documents/viewing.rs`; `open_file` and `view_file` in `documents/service.rs`; `open_checked` in `documents/filestore.rs`; `open` and the spool copies in `sharepoint/files.rs` | `documents/service.rs` (`delete`, `set_retention`, `lock_row`); `documents/retention.rs` (local days) |
-| `crates/pdms-core/src/config.rs`, `settings.rs`, `settings_import.rs` and `maintenance.rs` (the worker's jobs) | | `config.rs` (`[worker]` settings); `maintenance.rs` (time limit, permanent failures, audit notice, `run_worker_with_status`); also `jobs.rs`, `reviews.rs`, `sharepoint/mirror.rs`, `crates/pdms/src/main.rs` and `worker_status.rs` |
-| `migrations/` | | |
-| `.sqlx/` | one query (`sharepoint::open`) | review tasks, job lease renewal, document row lock |
-| `config/`, `install.sh`, `docker-compose.yml` | | `pdms.example.toml` (`[worker]`); `docker-compose.yml` (worker health check and status port); also `Dockerfile`, `.github/workflows/`, `tools/release/` |
+| Files | DV (viewing documents in the browser, phase 1) |
+| --- | --- |
+| Admin pages: `templates/admin/*` and their handlers in `src/routes/` (`admin.rs`, `doc_admin.rs`, `schedule.rs`, `integrations.rs`, `collab.rs`, `branding.rs`, `sharepoint_admin.rs`, `microsoft365.rs`, `sign_in.rs`, `system_settings.rs`) | |
+| Shell: `templates/base.html`, `templates/partials/nav.html`, `static/app.css`, and `Layout` and `admin_home` in `src/views.rs` | `static/app.css`: spacing in the Files table's actions cell, if needed |
+| Route table: `src/lib.rs`, `src/routes/mod.rs` | one route: `/documents/{id}/versions/{n}/view`; also `src/middleware.rs` (the view policy), which no row lists |
+| Document page and forms: `templates/documents/*`, `src/routes/documents.rs` | `show.html` (View links, the paused-file notice); `documents.rs` (`view_version`, `file_response`, `VersionRow.viewable`) |
+| Web errors and API: `src/error.rs`, `src/routes/api.rs` | |
+| Web tests: `crates/pdms-web/tests/` | `documents.rs`, `sharepoint_admin.rs` |
+| `crates/pdms-core`: documents, storage, OCR, exports, integrity, `sharepoint/` | new `documents/viewing.rs`; `open_file` and `view_file` in `documents/service.rs`; `open_checked` in `documents/filestore.rs`; `open` and the spool copies in `sharepoint/files.rs` |
+| `crates/pdms-core/src/config.rs`, `settings.rs`, `settings_import.rs` and `maintenance.rs` (the worker's jobs) | |
+| `migrations/` | |
+| `.sqlx/` | one query (`sharepoint::open`) |
+| `config/`, `install.sh`, `docker-compose.yml` | |
 
 - **Everyone edits** ROADMAP §0, [DECISIONS.md](DECISIONS.md), the README
   and ADMIN_GUIDE. In this table, change only your own column. Take
@@ -533,6 +553,7 @@ Things that work but are limited, or were deliberately left for later:
 | SharePoint setup | **`sharepoint.site_url` in `config/pdms.toml` must be the site's root address** (`https://<tenant>.sharepoint.com/sites/<Name>`). A copied link such as `…/sites/<Name>/Shared Documents/Forms` fails the configuration check, and then every command fails, so `migrate` exits 1 and the app never starts; `docker compose logs migrate` shows the error. The message doesn't show which part of the address is wrong. | Easy to get wrong by pasting a browser link. | S |
 | SharePoint storage | **Orphans are listed, not removed.** If a save fails after its file was uploaded, the file stays in SharePoint; the change check lists it under "Files PDMS does not track" after ten minutes, and an administrator deletes it there (D-102, D-106). A folder moved by a change that then failed is put back by the next mirror run. | An administrator has to clean up the rare failed save by hand. | S |
 | SharePoint storage | **No migration between storage backends.** Turning SharePoint on doesn't move files already stored locally or in S3, and they can't be read afterwards. | Turn it on before real documents are added; the test server is reset when it is switched (D-102). | M |
+| Web errors | A malformed HTML form post (a field missing or of the wrong type) gets the framework's plain-text 422 response instead of the PDMS error page. Found while testing H0. | Only a broken or hand-made request reaches it; the person sees a bare message with no reference to quote. | S |
 | Audit | No archival of old audit entries (nothing is purged; forwarding gives an external copy). | Only matters after many years of heavy use. | S |
 
 ---
