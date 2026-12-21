@@ -1371,6 +1371,37 @@ Amends the rule that every account has an email address
 - Administration warns when no active administrator has an email address,
   because administrator notices then reach nobody by email.
 
+### D-125 Bulk import of existing documents — Accepted (2026-12-21; being built as BI)
+How a department's existing documents come into PDMS
+([spec](superpowers/specs/2026-12-21-bulk-import-design.md)).
+
+- **A CSV plus the files, two ways in:**
+  - `pdms import template|check|run` on the server, reading a folder;
+  - **Administration → Import documents**, for global administrators only,
+    with files added in rounds through a multi-file picker and matched to
+    rows by name. No zip files: a department's archive would exceed the
+    upload limit anyway, and unpacking needs guarding.
+
+  Both use the same checks and the same `documents::create` as the New
+  document page, so an imported document gets the usual IDs, file checks,
+  SharePoint filing and audit events.
+- **Nothing is created while any row has a problem.** A dry run (and the
+  page's check) lists every problem by row and column first, and forecasts
+  the reminders the import will cause.
+- **Running again is safe.** Each document keeps its earlier reference, or
+  its file name, in `documents.import_ref`, unique among live documents;
+  rows already imported are skipped. The reference is shown on the document
+  page and is searchable.
+- **Statuses:** Draft, Active or Archived. The date-driven statuses follow
+  from the dates as usual.
+- **No special reminder rule:** imported documents with past dates get the
+  usual reminders. The forecast lets the department fix dates first.
+- **IDs use the year of the import,** like any new document; the old number
+  is the earlier reference.
+- **Limits:** for each batch, 2,000 files and 5 GB; for each CSV, 5,000 rows
+  and 10 MB. One import runs at a time, and staged files are deleted 14 days
+  after a batch that never started was last changed.
+
 ## Open questions (configurable defaults; not blocking)
 
 | Question | Default chosen |
