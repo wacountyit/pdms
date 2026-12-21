@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.id AS user_id, u.display_name, u.email, m.source AS \"source: MembershipSource\"\n             FROM group_members m JOIN users u ON u.id = m.user_id\n            WHERE m.group_id = $1 ORDER BY u.display_name",
+  "query": "SELECT u.id AS user_id, u.display_name, u.email, u.username, m.source AS \"source: MembershipSource\"\n             FROM group_members m JOIN users u ON u.id = m.user_id\n            WHERE m.group_id = $1 ORDER BY u.display_name",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,17 @@
       },
       {
         "ordinal": 3,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "source: MembershipSource",
         "type_info": {
           "Custom": {
@@ -66,9 +77,10 @@
     "nullable": [
       false,
       false,
-      false,
+      true,
+      true,
       false
     ]
   },
-  "hash": "848759b552afb49b6599393327edecc9641f116d8b3776c2326a35331e7c0b8c"
+  "hash": "ba18498794a73ca70de923cddd1d1925023bcf7dc291e99b39b1391a7a7372c2"
 }

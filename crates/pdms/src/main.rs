@@ -293,7 +293,11 @@ async fn run(
             let user = directory::list_users(&core.db, &email, 10)
                 .await?
                 .into_iter()
-                .find(|u| u.email.eq_ignore_ascii_case(&email))
+                .find(|u| {
+                    u.email
+                        .as_deref()
+                        .is_some_and(|e| e.eq_ignore_ascii_case(&email))
+                })
                 .ok_or_else(|| anyhow::anyhow!("no user with email {email}"))?;
             directory::set_username(&core.db, &ctx, user.id, Some(&username)).await?;
             println!("Username for {email} set to {username}.");
@@ -876,7 +880,11 @@ async fn create_admin(
     let existing = directory::list_users(&core.db, email, 10)
         .await?
         .into_iter()
-        .find(|u| u.email.eq_ignore_ascii_case(email));
+        .find(|u| {
+            u.email
+                .as_deref()
+                .is_some_and(|e| e.eq_ignore_ascii_case(email))
+        });
 
     // Validate the username before anything changes (reactivating or creating
     // the user), so a bad or taken one cannot leave the account half set up.
@@ -889,10 +897,7 @@ async fn create_admin(
             if u.status != UserStatus::Active {
                 directory::set_user_status(&core.db, &ctx, u.id, UserStatus::Active).await?;
             }
-            println!(
-                "Resetting credentials for existing user {} <{}>.",
-                u.display_name, u.email
-            );
+            println!("Resetting credentials for existing user {}.", u.label());
             u.id
         }
         None => directory::create_user(&core.db, &ctx, name, email, None).await?,

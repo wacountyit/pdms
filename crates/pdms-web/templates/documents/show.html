@@ -295,7 +295,7 @@
     <input type="hidden" name="_csrf" value="{{ l.csrf }}">
     <label for="s-subject">Share with</label>
     <select id="s-subject" name="subject" required>
-      <optgroup label="Users">{% for u in share_users %}<option value="user:{{ u.id }}">{{ u.display_name }} ({{ u.email }})</option>{% endfor %}</optgroup>
+      <optgroup label="Users">{% for u in share_users %}<option value="user:{{ u.id }}">{{ u.label() }}</option>{% endfor %}</optgroup>
       <optgroup label="Groups">{% for g in share_groups %}<option value="group:{{ g.id }}">{{ g.name }}</option>{% endfor %}</optgroup>
       <optgroup label="Departments (all members)">{% for x in share_departments %}<option value="department:{{ x.id }}">{{ x.name }}</option>{% endfor %}</optgroup>
       <optgroup label="Roles">{% for r in share_roles %}<option value="role:{{ r.id }}">{{ r.name }}</option>{% endfor %}</optgroup>
@@ -310,7 +310,7 @@
   <form method="post" action="/documents/{{ d.id }}/owner" class="grid-form">
     <input type="hidden" name="_csrf" value="{{ l.csrf }}">
     <label for="o-user">New owner</label>
-    <select id="o-user" name="owner_id">{% for u in share_users %}<option value="{{ u.id }}" {% if u.id == d.owner_id %}selected{% endif %}>{{ u.display_name }} ({{ u.email }})</option>{% endfor %}</select>
+    <select id="o-user" name="owner_id">{% for u in share_users %}<option value="{{ u.id }}" {% if u.id == d.owner_id %}selected{% endif %}>{{ u.label() }}</option>{% endfor %}</select>
     <label for="o-reason">Reason</label><input id="o-reason" name="reason" maxlength="500">
     <span></span><button type="submit">Transfer ownership</button>
   </form>

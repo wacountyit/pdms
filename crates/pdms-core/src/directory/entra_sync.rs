@@ -619,7 +619,7 @@ async fn sweep(
         let mut names = departing
             .iter()
             .take(NAMED)
-            .map(|r| format!("{} <{}>", r.display_name, r.email))
+            .map(|r| name_and_email(&r.display_name, r.email.as_deref()))
             .collect::<Vec<_>>()
             .join(", ");
         if departing.len() > NAMED {
@@ -762,7 +762,9 @@ async fn add_missing_members(
 struct LinkedAccount {
     id: Uuid,
     display_name: String,
-    email: String,
+    /// Kept as optional: every linked account must reach the sweeps, even one
+    /// without an email address (D-124), so it is never skipped.
+    email: Option<String>,
     oidc_subject: String,
     local_login: bool,
 }
@@ -772,7 +774,7 @@ impl LinkedAccount {
         Linked {
             id: self.id,
             name: &self.display_name,
-            email: &self.email,
+            email: self.email.as_deref(),
             local_login: self.local_login,
         }
     }
@@ -828,8 +830,17 @@ async fn kept_admin(db: &PgPool, leaving: &[&LinkedAccount]) -> CoreResult<Optio
 struct Linked<'a> {
     id: Uuid,
     name: &'a str,
-    email: &'a str,
+    email: Option<&'a str>,
     local_login: bool,
+}
+
+/// "Name <email>" for the sync report, or just the name without an email
+/// address.
+fn name_and_email(name: &str, email: Option<&str>) -> String {
+    match email {
+        Some(email) => format!("{name} <{email}>"),
+        None => name.to_owned(),
+    }
 }
 
 /// Why the sync departs someone.
@@ -852,7 +863,7 @@ async fn depart(
     why: Leaving,
     report: &mut SyncReport,
 ) -> CoreResult<bool> {
-    let (name, email) = (who.name, who.email);
+    let shown = name_and_email(who.name, who.email);
     let (result, why) = match why {
         Leaving::Entra(why) => (
             super::set_user_status(&core.db, ctx, who.id, UserStatus::Departed)
@@ -872,15 +883,15 @@ async fn depart(
             report.departed += 1;
             if who.local_login {
                 report.errors.push(format!(
-                    "{name} <{email}> {why} and was departed; the account also had a local password"
+                    "{shown} {why} and was departed; the account also had a local password"
                 ));
             }
             Ok(false)
         }
         Err(CoreError::Conflict(reason)) => {
-            report.errors.push(format!(
-                "{name} <{email}> {why} but was not deactivated: {reason}"
-            ));
+            report
+                .errors
+                .push(format!("{shown} {why} but was not deactivated: {reason}"));
             Ok(true)
         }
         Err(err) => Err(err),
@@ -1035,7 +1046,7 @@ async fn apply(
                 let who = Linked {
                     id: e.id,
                     name: &e.display_name,
-                    email: &e.email,
+                    email: e.email.as_deref(),
                     local_login: e.local_login,
                 };
                 depart(core, ctx, &who, Leaving::Entra(why), report).await?;
@@ -1093,7 +1104,9 @@ async fn apply(
         }
         Some(e) => {
             let name = u.name.clone().unwrap_or_else(|| e.display_name.clone());
-            let email = u.email.clone().unwrap_or_else(|| e.email.clone());
+            // Entra's address, or the one PDMS has; an account without one
+            // (D-124) stays without one until Entra gives an address.
+            let email = u.email.clone().or_else(|| e.email.clone());
             let res = sqlx::query!(
                 "UPDATE users SET display_name = $2, email = $3, entra_department = $4,
                         entra_synced_at = now(), source = 'entra', updated_at = now()
@@ -1106,12 +1119,13 @@ async fn apply(
             .execute(&mut *tx)
             .await;
             if let Err(err) = res {
-                return email_conflict(err, report, &email);
+                // Only a duplicate address can conflict here, so it is set.
+                return email_conflict(err, report, email.as_deref().unwrap_or_default());
             }
             let ev = AuditEvent::new(Category::Admin, "user.updated", ctx.actor.clone(), "user")
                 .object(e.id, Some(&name))
                 .change("display_name", e.display_name.as_str(), name.as_str())
-                .change("email", e.email.as_str(), email.as_str())
+                .change("email", e.email.as_deref(), email.as_deref())
                 .change("source", e.source.as_str(), "entra");
             let changed = ev.changes.is_some();
             if changed {
@@ -1376,7 +1390,8 @@ pub async fn status(db: &PgPool) -> CoreResult<SyncStatus> {
 pub struct Person {
     pub id: Uuid,
     pub name: String,
-    pub email: String,
+    /// `None` for an account without an email address (D-124).
+    pub email: Option<String>,
     pub active: bool,
     /// The names of the roles they hold, each once, sorted.
     pub roles: Vec<String>,

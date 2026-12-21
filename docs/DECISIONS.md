@@ -19,7 +19,8 @@ for S1 (settings in Administration). D-117 was decided on 2026-10-28 for GS
 (viewing documents in the browser). D-119 records the owner's answers of
 2026-12-17 to the review of what is left before go-live, D-120 to D-122
 were decided while building H0 (the hotfixes that review found), and D-123
-when release tagging was set up the same day.
+when release tagging was set up the same day. D-124 was decided on
+2026-12-21 for FA (accounts without an email address).
 New entries take the next number after the highest one on `main` and in
 open pull requests.
 Entries marked "design, not built" or "not done" are agreed but not yet
@@ -1345,6 +1346,30 @@ change is specified.
   workflows pin each action to a commit, because they can publish. Also the `pdms`
   and `pdms-ocr` images in the GitHub container registry, each with an SBOM
   and build provenance. Releases before 1.0 are marked as pre-releases.
+
+### D-124 Accounts without an email address — Accepted (2026-12-21; being built as FA)
+Amends the rule that every account has an email address
+([spec](superpowers/specs/2026-12-21-first-admin-email-optional-design.md)).
+
+- **The break-glass administrator may have no email** (decided 2026-10-28).
+  The installer asks for one but has no default, and `pdms create-admin`
+  takes `--email` as optional. A made-up address was lost mail at best, and
+  at worst blocked a real person's Microsoft sign-in.
+- **Other accounts need one unless a setting allows it.** *Allow accounts
+  without an email address* (`auth.local.allow_no_email`) is off by default.
+  When on, administrators may make special-use accounts without one, with
+  `pdms create-local-user` or by clearing the address of an account that has
+  local sign-in. Password and authenticator setup stays on the server's
+  command line; no admin page sets another person's password.
+- **Every account keeps a name to sign in with:** an email or a username
+  (database constraint `users_sign_in_name`, migration `0017`). An account
+  without an email signs in with its username, gets in-app notices only
+  (its email deliveries are skipped, "no email address"), and can't be
+  mentioned in comments.
+- **Microsoft sign-in and the Entra sync are unchanged:** they still need an
+  address, and match accounts by Entra object ID only (D-086).
+- Administration warns when no active administrator has an email address,
+  because administrator notices then reach nobody by email.
 
 ## Open questions (configurable defaults; not blocking)
 

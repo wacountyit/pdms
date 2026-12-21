@@ -332,6 +332,10 @@ async fn recheck(
     Ok(None)
 }
 
+/// Why an email delivery to an account without an email address is skipped
+/// (D-124).
+pub const NO_EMAIL_ADDRESS: &str = "no email address";
+
 async fn send_inner(core: &Core, delivery_id: Uuid, worker: &str) -> CoreResult<()> {
     let mut tx = core.db.begin().await?;
     let d = sqlx::query!(
@@ -356,6 +360,10 @@ async fn send_inner(core: &Core, delivery_id: Uuid, worker: &str) -> CoreResult<
     // Re-check at send time: the person may have left or lost access since planning.
     let skip_reason = if d.user_status != UserStatus::Active {
         Some("recipient is no longer active")
+    } else if d.email.is_none() {
+        // An account without an email address (D-124), or one whose address
+        // was cleared after the delivery was queued: never retried.
+        Some(NO_EMAIL_ADDRESS)
     } else {
         recheck(
             core,
@@ -377,6 +385,8 @@ async fn send_inner(core: &Core, delivery_id: Uuid, worker: &str) -> CoreResult<
         tx.commit().await?;
         return Ok(());
     }
+    // Set: an account without an address was skipped just above.
+    let to_address = d.email.clone().unwrap_or_default();
 
     let attempt_no = d.attempts + 1;
     let host = core
@@ -441,7 +451,7 @@ async fn send_inner(core: &Core, delivery_id: Uuid, worker: &str) -> CoreResult<
                         today,
                     },
                     message_id.clone(),
-                    d.email.clone(),
+                    to_address.clone(),
                 ),
                 object: (
                     "appointment",
@@ -474,7 +484,7 @@ async fn send_inner(core: &Core, delivery_id: Uuid, worker: &str) -> CoreResult<
                         today,
                     },
                     message_id.clone(),
-                    d.email.clone(),
+                    to_address.clone(),
                 ),
                 object: (
                     "document",
@@ -506,7 +516,7 @@ async fn send_inner(core: &Core, delivery_id: Uuid, worker: &str) -> CoreResult<
                     d.body.as_deref().unwrap_or_default(),
                     &url(d.link.as_deref().unwrap_or("/")),
                     message_id.clone(),
-                    d.email.clone(),
+                    to_address.clone(),
                 ),
                 object: (object_type, object_id, subject, d.document_id, department),
             }

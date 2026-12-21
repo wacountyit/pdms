@@ -151,7 +151,7 @@ async fn metadata_edits_record_field_diffs() {
         &system(),
         user,
         "old@example.org",
-        "new@example.org",
+        Some("new@example.org"),
     )
     .await
     .unwrap();

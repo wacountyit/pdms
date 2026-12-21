@@ -74,7 +74,7 @@ fn methods(u: &UserSummary) -> String {
 struct UserRow {
     id: Uuid,
     name: String,
-    email: String,
+    email: Option<String>,
     status: &'static str,
     departments: String,
     methods: String,
@@ -184,7 +184,14 @@ pub async fn update_user(
     Path(id): Path<Uuid>,
     Form(f): Form<UserForm>,
 ) -> AppResult<Response> {
-    let r = directory::update_user(&state.core.db, &user.ctx, id, &f.display_name, &f.email).await;
+    let r = directory::update_user(
+        &state.core.db,
+        &user.ctx,
+        id,
+        &f.display_name,
+        Some(&f.email),
+    )
+    .await;
     done(&state, &format!("/admin/users/{id}"), r, "Profile saved.")
 }
 

@@ -28,7 +28,7 @@
       <div class="field">
         <label for="owner_id">Primary record owner <span class="req" aria-hidden="true">*</span></label>
         <select id="owner_id" name="owner_id" required>
-          {% for u in users %}<option value="{{ u.id }}" {% if form.v("owner_id") == u.id.to_string() %}selected{% endif %}>{{ u.display_name }} ({{ u.email }})</option>{% endfor %}
+          {% for u in users %}<option value="{{ u.id }}" {% if form.v("owner_id") == u.id.to_string() %}selected{% endif %}>{{ u.label() }}</option>{% endfor %}
         </select>
       </div>
       <div class="field">

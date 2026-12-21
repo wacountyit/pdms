@@ -233,7 +233,7 @@ async fn active_users(state: &AppState) -> AppResult<Vec<(Uuid, String)>> {
         .await?
         .into_iter()
         .filter(|u| u.status == pdms_core::model::UserStatus::Active)
-        .map(|u| (u.id, format!("{} ({})", u.display_name, u.email)))
+        .map(|u| (u.id, u.label()))
         .collect())
 }
 

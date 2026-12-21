@@ -349,7 +349,7 @@ pub async fn run(core: &Core, ctx: &Ctx, key: &str, p: &ReportParams) -> CoreRes
                             doc.department_name.clone(),
                             doc.status.label().to_owned(),
                             doc.owner_name.clone(),
-                            o.map(|o| o.email.clone()).unwrap_or_default(),
+                            o.and_then(|o| o.email.clone()).unwrap_or_default(),
                             status,
                             if in_dept { "yes" } else { "no" }.to_owned(),
                             flag.to_owned(),
@@ -477,7 +477,7 @@ pub async fn run(core: &Core, ctx: &Ctx, key: &str, p: &ReportParams) -> CoreRes
                         vec![
                             r.role,
                             r.display_name,
-                            r.email,
+                            r.email.unwrap_or_default(),
                             r.status,
                             r.department.unwrap_or_else(|| "Organization-wide".into()),
                             r.source,
@@ -521,7 +521,7 @@ pub async fn run(core: &Core, ctx: &Ctx, key: &str, p: &ReportParams) -> CoreRes
                     .map(|r| {
                         vec![
                             r.display_name,
-                            r.email,
+                            r.email.unwrap_or_default(),
                             r.status,
                             r.owned.to_string(),
                             r.grants.to_string(),

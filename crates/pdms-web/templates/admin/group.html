@@ -20,7 +20,7 @@
     <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Source</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>
     {% for m in members %}
-      <tr><td><a href="/admin/users/{{ m.user_id }}">{{ m.display_name }}</a></td><td>{{ m.email }}</td><td>{{ m.source.as_str() }}</td>
+      <tr><td><a href="/admin/users/{{ m.user_id }}">{{ m.display_name }}</a></td><td>{% if let Some(e) = m.email %}{{ e }}{% else %}No email address{% endif %}</td><td>{{ m.source.as_str() }}</td>
       <td><form method="post" action="/admin/groups/{{ g.id }}/members/{{ m.user_id }}/remove" class="inline-form"><input type="hidden" name="_csrf" value="{{ l.csrf }}"><button type="submit" class="danger small">Remove<span class="visually-hidden"> {{ m.display_name }}</span></button></form></td></tr>
     {% endfor %}
     </tbody>
@@ -30,7 +30,7 @@
   <form method="post" action="/admin/groups/{{ g.id }}/members" class="inline-form">
     <input type="hidden" name="_csrf" value="{{ l.csrf }}">
     <label for="u">Add member</label>
-    <select id="u" name="user_id" required>{% for u in users %}<option value="{{ u.id }}">{{ u.display_name }} ({{ u.email }})</option>{% endfor %}</select>
+    <select id="u" name="user_id" required>{% for u in users %}<option value="{{ u.id }}">{{ u.label() }}</option>{% endfor %}</select>
     <button type="submit">Add</button>
   </form>
 </section>

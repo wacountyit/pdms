@@ -246,7 +246,7 @@ only place that shows work in flight.
 | Work | Who | State | Where I stopped | Updated |
 |---|---|---|---|---|
 | §0.5 item 1: SharePoint live test, continued | WACountyIT | Paused since 2026-10-27, after the upgrade and Test with the full-control check. The owner, 2026-12-17: it resumes first, by whoever has access to the test server | Next: B6 to B9 in SHAREPOINT_SETUP.md, then §1.2 | 2026-12-17 |
-| §0.5 item 4: First administrator account, email optional | AbyssalOath, with Claude | Spec: **Done** (approved 2026-12-21). Plan: **Done** (2026-12-21). Build: **Not started** | Next: build phase 1 of the spec's four (§8): migration `0017` and `users.email` as optional in the code, with no behaviour change | 2026-12-21 |
+| §0.5 item 4: First administrator account, email optional | AbyssalOath, with Claude | Spec: **Done** (approved 2026-12-21). Plan: **Done** (2026-12-21). Build: phase 1 of 4 **Done** (2026-12-21): migration `0017`, `users.email` optional in the code, D-124; mail to an account without an address is skipped | Next: build phase 2, the rules for clearing an email and keeping a username, with their tests | 2026-12-21 |
 | §0.5 item 5: DV, viewing documents in the browser | wc-sstevens (the owner, with Claude) | Spec: **Done** (phase 1 approved 2026-10-30; phase 2 waits, §0.7). Plan: **Done** (2026-10-30). Build: **Done** (2026-10-30): Tasks 1 to 4, each reviewed, then a whole-build review; SharePoint files are now refused while paused, and checked in full before they are shown. Browser check (plan Task 5): **Not started**, the owner's | Next: the owner's browser check on a county PC (plan Task 5), including one PDF and one JPEG on an iPhone or iPad. When it passes, DV phase 1 moves to §0.1. Phase 2 waits for the owner (§0.7) | 2026-10-30 |
 
 §0.5 lists what can start next.
@@ -371,23 +371,23 @@ add a column for it with what it changes in each row, and check the other
 columns first. If your work and claimed work share a row, agree the order
 with the owner first. (P3, P4 and S1 are done, so their columns were removed
 on 2026-10-23, GS's on 2026-10-29, and H0's on 2026-12-21. DV, claimed
-2026-10-30, has the only column: the SharePoint live test changes no files
-unless it finds a fix.) Paths are under `crates/pdms-web/` unless they start with `crates/` or name a
+2026-10-30, and FA, claimed 2026-12-21, have columns: the SharePoint live
+test changes no files unless it finds a fix.) Paths are under `crates/pdms-web/` unless they start with `crates/` or name a
 top-level folder.
 
-| Files | DV (viewing documents in the browser, phase 1) |
-| --- | --- |
-| Admin pages: `templates/admin/*` and their handlers in `src/routes/` (`admin.rs`, `doc_admin.rs`, `schedule.rs`, `integrations.rs`, `collab.rs`, `branding.rs`, `sharepoint_admin.rs`, `microsoft365.rs`, `sign_in.rs`, `system_settings.rs`) | |
-| Shell: `templates/base.html`, `templates/partials/nav.html`, `static/app.css`, and `Layout` and `admin_home` in `src/views.rs` | `static/app.css`: spacing in the Files table's actions cell, if needed |
-| Route table: `src/lib.rs`, `src/routes/mod.rs` | one route: `/documents/{id}/versions/{n}/view`; also `src/middleware.rs` (the view policy), which no row lists |
-| Document page and forms: `templates/documents/*`, `src/routes/documents.rs` | `show.html` (View links, the paused-file notice); `documents.rs` (`view_version`, `file_response`, `VersionRow.viewable`) |
-| Web errors and API: `src/error.rs`, `src/routes/api.rs` | |
-| Web tests: `crates/pdms-web/tests/` | `documents.rs`, `sharepoint_admin.rs` |
-| `crates/pdms-core`: documents, storage, OCR, exports, integrity, `sharepoint/` | new `documents/viewing.rs`; `open_file` and `view_file` in `documents/service.rs`; `open_checked` in `documents/filestore.rs`; `open` and the spool copies in `sharepoint/files.rs` |
-| `crates/pdms-core/src/config.rs`, `settings.rs`, `settings_import.rs` and `maintenance.rs` (the worker's jobs) | |
-| `migrations/` | |
-| `.sqlx/` | one query (`sharepoint::open`) |
-| `config/`, `install.sh`, `docker-compose.yml` | |
+| Files | DV (viewing documents in the browser, phase 1) | FA (accounts without an email address) |
+| --- | --- | --- |
+| Admin pages: `templates/admin/*` and their handlers in `src/routes/` (`admin.rs`, `doc_admin.rs`, `schedule.rs`, `integrations.rs`, `collab.rs`, `branding.rs`, `sharepoint_admin.rs`, `microsoft365.rs`, `sign_in.rs`, `system_settings.rs`) | | `users.html`, `user.html`, `group.html`, `grant_form.html`, `entra.html`, `email.html`, `sign_in.html`; `admin.rs`, `sign_in.rs`, `system_settings.rs`, `schedule.rs`, `integrations.rs` (email may be empty; the setting; the warning) |
+| Shell: `templates/base.html`, `templates/partials/nav.html`, `static/app.css`, and `Layout` and `admin_home` in `src/views.rs` | `static/app.css`: spacing in the Files table's actions cell, if needed | |
+| Route table: `src/lib.rs`, `src/routes/mod.rs` | one route: `/documents/{id}/versions/{n}/view`; also `src/middleware.rs` (the view policy), which no row lists | |
+| Document page and forms: `templates/documents/*`, `src/routes/documents.rs` | `show.html` (View links, the paused-file notice); `documents.rs` (`view_version`, `file_response`, `VersionRow.viewable`) | `new.html`, `show.html`, `documents.rs` (person labels); also `workflow.rs` |
+| Web errors and API: `src/error.rs`, `src/routes/api.rs` | | |
+| Web tests: `crates/pdms-web/tests/` | `documents.rs`, `sharepoint_admin.rs` | a new `email_optional.rs` |
+| `crates/pdms-core`: documents, storage, OCR, exports, integrity, `sharepoint/` | new `documents/viewing.rs`; `open_file` and `view_file` in `documents/service.rs`; `open_checked` in `documents/filestore.rs`; `open` and the spool copies in `sharepoint/files.rs` | `sharepoint/access.rs`; also `directory/` (`mod.rs`, `admin.rs`, `entra_sync.rs`), `auth/session.rs`, `notifications/` (`delivery.rs`, `dispatch.rs`), `reports.rs` |
+| `crates/pdms-core/src/config.rs`, `settings.rs`, `settings_import.rs` and `maintenance.rs` (the worker's jobs) | | `config.rs` and `settings.rs` (`auth.local.allow_no_email`) |
+| `migrations/` | | `0017_users_email_optional.sql` |
+| `.sqlx/` | one query (`sharepoint::open`) | every query that reads `users.email` |
+| `config/`, `install.sh`, `docker-compose.yml` | | `pdms.example.toml`; `install.sh` (optional email); also `crates/pdms/src/main.rs`, `.github/workflows/ci.yml`, `tools/ci/` |
 
 - **Everyone edits** ROADMAP §0, [DECISIONS.md](DECISIONS.md), the README
   and ADMIN_GUIDE. In this table, change only your own column. Take

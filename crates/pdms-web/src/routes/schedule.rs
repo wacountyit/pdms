@@ -1204,7 +1204,10 @@ pub async fn deliveries(
                     (_, _, Some(subject)) => subject,
                     _ => String::new(),
                 },
-                recipient: format!("{} <{}>", r.display_name, r.email),
+                recipient: match &r.email {
+                    Some(email) => format!("{} <{}>", r.display_name, email),
+                    None => r.display_name.clone(),
+                },
                 channel: r.channel,
                 status: r.status,
                 attempts: r.attempts,

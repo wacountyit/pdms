@@ -91,7 +91,7 @@
     "nullable": [
       false,
       false,
-      false,
+      true,
       false,
       null,
       false,

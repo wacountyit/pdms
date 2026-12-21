@@ -31,17 +31,39 @@ pub struct Department {
     pub member_count: i64,
 }
 
+/// How a person is shown in lists and pickers: "Name (email)", or
+/// "Name (username)" for an account without an email address, or just the
+/// name.
+pub fn person_label(name: &str, email: Option<&str>, username: Option<&str>) -> String {
+    match email.or(username) {
+        Some(contact) => format!("{name} ({contact})"),
+        None => name.to_owned(),
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct UserSummary {
     pub id: Uuid,
     pub display_name: String,
-    pub email: String,
+    /// `None` for an account without an email address (FA spec, D-124).
+    pub email: Option<String>,
     pub username: Option<String>,
     pub status: UserStatus,
     pub last_login_at: Option<DateTime<Utc>>,
     pub has_local_login: bool,
     pub oidc_linked: bool,
     pub departments: Vec<String>,
+}
+
+impl UserSummary {
+    /// "Name (email)", or "Name (username)" without an email address.
+    pub fn label(&self) -> String {
+        person_label(
+            &self.display_name,
+            self.email.as_deref(),
+            self.username.as_deref(),
+        )
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -91,8 +113,20 @@ pub struct Group {
 pub struct GroupMember {
     pub user_id: Uuid,
     pub display_name: String,
-    pub email: String,
+    pub email: Option<String>,
+    pub username: Option<String>,
     pub source: MembershipSource,
+}
+
+impl GroupMember {
+    /// "Name (email)", or "Name (username)" without an email address.
+    pub fn label(&self) -> String {
+        person_label(
+            &self.display_name,
+            self.email.as_deref(),
+            self.username.as_deref(),
+        )
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -140,7 +174,7 @@ pub async fn get_department(db: &PgPool, id: Uuid) -> CoreResult<Department> {
 pub async fn department_members(db: &PgPool, id: Uuid) -> CoreResult<Vec<GroupMember>> {
     Ok(sqlx::query_as!(
         GroupMember,
-        r#"SELECT u.id AS user_id, u.display_name, u.email, m.source AS "source: MembershipSource"
+        r#"SELECT u.id AS user_id, u.display_name, u.email, u.username, m.source AS "source: MembershipSource"
              FROM department_members m JOIN users u ON u.id = m.user_id
             WHERE m.department_id = $1 ORDER BY u.display_name"#,
         id
@@ -160,7 +194,7 @@ pub async fn list_users(db: &PgPool, query: &str, limit: i64) -> CoreResult<Vec<
                   ARRAY(SELECT d.name FROM department_members m JOIN departments d ON d.id = m.department_id
                          WHERE m.user_id = u.id ORDER BY m.is_primary DESC, d.name) AS "departments!"
              FROM users u
-            WHERE u.display_name ILIKE $1 OR u.email ILIKE $1
+            WHERE u.display_name ILIKE $1 OR u.email ILIKE $1 OR u.username ILIKE $1
             ORDER BY u.display_name
             LIMIT $2"#,
         pattern,
@@ -247,7 +281,7 @@ pub async fn get_group(db: &PgPool, id: Uuid) -> CoreResult<(Group, Vec<GroupMem
     .ok_or(CoreError::NotFound)?;
     let members = sqlx::query_as!(
         GroupMember,
-        r#"SELECT u.id AS user_id, u.display_name, u.email, m.source AS "source: MembershipSource"
+        r#"SELECT u.id AS user_id, u.display_name, u.email, u.username, m.source AS "source: MembershipSource"
              FROM group_members m JOIN users u ON u.id = m.user_id
             WHERE m.group_id = $1 ORDER BY u.display_name"#,
         id

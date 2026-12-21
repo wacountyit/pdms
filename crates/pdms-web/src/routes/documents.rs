@@ -141,7 +141,7 @@ fn field_inputs(
                     })
                     .map(|u| Choice {
                         value: u.id.to_string(),
-                        label: format!("{} ({})", u.display_name, u.email),
+                        label: u.label(),
                         selected: values.contains(&u.id.to_string()),
                     })
                     .collect(),

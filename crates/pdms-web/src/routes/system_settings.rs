@@ -147,7 +147,8 @@ async fn email_render(
                 from: e.from.clone(),
                 reply_to: e.reply_to.clone(),
             },
-            user.session.email.clone(),
+            // Empty for an account without an email address (D-124).
+            user.session.email.clone().unwrap_or_default(),
             None,
         ),
     };

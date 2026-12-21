@@ -157,12 +157,7 @@ pub async fn panel_view(
         let people = users
             .into_iter()
             .filter(|u| u.status == pdms_core::model::UserStatus::Active)
-            .map(|u| {
-                (
-                    format!("user:{}", u.id),
-                    format!("{} ({})", u.display_name, u.email),
-                )
-            })
+            .map(|u| (format!("user:{}", u.id), u.label()))
             .collect();
         let roles = directory::list_roles(&core.db)
             .await?

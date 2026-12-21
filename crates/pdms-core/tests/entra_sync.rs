@@ -2653,7 +2653,7 @@ async fn depart_these_people_departs_only_those_still_outside() {
     let names: Vec<&str> = listed.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["P3", "P4", "P5", "P6", "P7", "P8", "P9"]);
     assert!(listed.iter().all(|p| p.active && p.roles.is_empty()));
-    assert_eq!(listed[0].email, "p3@county.example");
+    assert_eq!(listed[0].email.as_deref(), Some("p3@county.example"));
 
     // A clerk may not confirm.
     let (clerk, _) = user_in_new_department(&core, "HR", "hr@county.example").await;

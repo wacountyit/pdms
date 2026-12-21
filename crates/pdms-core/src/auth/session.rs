@@ -21,7 +21,8 @@ pub struct SessionUser {
     pub session_id: Uuid,
     pub user_id: Uuid,
     pub display_name: String,
-    pub email: String,
+    /// `None` for an account without an email address (D-124).
+    pub email: Option<String>,
     pub auth_method: AuthMethod,
     /// `dark`, `light` or `system` (R2 spec §7).
     pub color_scheme: String,

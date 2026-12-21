@@ -210,7 +210,9 @@ async fn department(
     .fetch_all(&core.db)
     .await?
     .into_iter()
-    .map(|r| (r.id, r.email))
+    // Folder access is granted by email address; an account without one
+    // (D-124) can't be invited.
+    .filter_map(|r| r.email.map(|email| (r.id, email)))
     .collect();
     let granted: BTreeMap<Uuid, String> = sqlx::query!(
         "SELECT user_id, permission_id FROM sharepoint_folder_access WHERE department_id = $1",

@@ -191,16 +191,19 @@ pub async fn create_user(
     Ok(id)
 }
 
+/// Change an account's name and email address. An address is still required
+/// here: `None` is refused until the rules for clearing one are in place
+/// (D-124).
 pub async fn update_user(
     db: &PgPool,
     ctx: &Ctx,
     id: Uuid,
     display_name: &str,
-    email: &str,
+    email: Option<&str>,
 ) -> CoreResult<()> {
     ctx.require(Capability::ManageDirectory)?;
     let display_name = clean_name(display_name, "display name")?;
-    let email = clean_email(email)?;
+    let email = clean_email(email.unwrap_or_default())?;
     let mut tx = db.begin().await?;
     let before = sqlx::query!(
         "SELECT display_name, email FROM users WHERE id = $1 FOR UPDATE",

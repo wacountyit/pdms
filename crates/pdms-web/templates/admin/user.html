@@ -8,7 +8,7 @@
     </nav>
     <p class="doc-badges">{% if st == "active" %}<span class="status status-good">Active</span>{% else if st == "disabled" %}<span class="status status-neutral">Disabled</span>{% else %}<span class="status status-neutral">Departed</span>{% endif %}</p>
     <h1>{{ l.title }}</h1>
-    <p class="page-lede">{{ u.user.email }} · {{ methods }} · last signed in {{ last_login }}</p>
+    <p class="page-lede">{% if let Some(e) = u.user.email %}{{ e }}{% else %}No email address{% endif %} · {{ methods }} · last signed in {{ last_login }}</p>
   </div>
   {% if l.can_audit %}<div class="page-actions"><a class="button" href="/audit?object_id={{ u.user.id }}">{% include "icons/scroll-text.html" %}Audit history</a></div>{% endif %}
 </header>
@@ -81,7 +81,7 @@
   <form method="post" action="/admin/users/{{ u.user.id }}" class="stack">
     <input type="hidden" name="_csrf" value="{{ l.csrf }}">
     <label for="dn">Display name</label><input id="dn" name="display_name" value="{{ u.user.display_name }}" required maxlength="200">
-    <label for="em">Email</label><input id="em" name="email" type="email" value="{{ u.user.email }}" required maxlength="320">
+    <label for="em">Email</label><input id="em" name="email" type="email" value="{% if let Some(e) = u.user.email %}{{ e }}{% endif %}" required maxlength="320">
     <button type="submit">Save profile</button>
   </form>
 </section>

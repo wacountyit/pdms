@@ -28,7 +28,7 @@
   {% if !held_back.is_empty() && group.is_some() && enabled %}
   <h3 id="held-back-h">Waiting for your confirmation</h3>
   <p>{% if held_back.len() == 1 %}This person is{% else %}These {{ held_back.len() }} people are{% endif %} outside the PDMS group. The last run would have departed more people than the sync departs at once, so it departed none of them.</p>
-  <ul aria-labelledby="held-back-h">{% for p in held_back %}<li>{{ p.name }} &lt;{{ p.email }}&gt;</li>{% endfor %}</ul>
+  <ul aria-labelledby="held-back-h">{% for p in held_back %}<li>{{ p.name }}{% if let Some(e) = p.email %} &lt;{{ e }}&gt;{% endif %}</li>{% endfor %}</ul>
   <p class="help">If this is what you meant, for example because you have just set the group, depart them now. PDMS reads the group again first and departs only those still outside it. Otherwise correct the group in Entra or under <strong>Settings</strong>, and the next run checks again.</p>
   <form method="post" action="/admin/entra/depart-held-back">
     <input type="hidden" name="_csrf" value="{{ l.csrf }}">
@@ -38,7 +38,7 @@
   {% if !reactivated.is_empty() %}
   <h3 id="reactivated-h">Reactivated since the last run started</h3>
   <p class="help">The sync had departed these people for leaving the PDMS group, and they are back in it. Their roles and access came back with them, so check the ones that hold roles.</p>
-  <ul aria-labelledby="reactivated-h">{% for p in reactivated %}<li>{{ p.name }} &lt;{{ p.email }}&gt;{% if !p.roles.is_empty() %} <span class="status status-warning">Has roles: {{ p.roles.join(", ") }}</span>{% endif %}</li>{% endfor %}</ul>
+  <ul aria-labelledby="reactivated-h">{% for p in reactivated %}<li>{{ p.name }}{% if let Some(e) = p.email %} &lt;{{ e }}&gt;{% endif %}{% if !p.roles.is_empty() %} <span class="status status-warning">Has roles: {{ p.roles.join(", ") }}</span>{% endif %}</li>{% endfor %}</ul>
   {% endif %}
   <div class="toolbar">
     <form method="post" action="/admin/entra/sync">

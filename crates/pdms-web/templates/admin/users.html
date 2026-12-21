@@ -27,7 +27,7 @@
     {% for u in users %}
       <tr>
         <td><a href="/admin/users/{{ u.id }}">{{ u.name }}</a></td>
-        <td>{{ u.email }}</td>
+        <td>{% if let Some(e) = u.email %}{{ e }}{% else %}No email address{% endif %}</td>
         <td>{% include "admin/user_status.html" %}</td>
         <td>{{ u.departments }}</td>
         <td>{{ u.methods }}</td>

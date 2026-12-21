@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.id, u.display_name, u.email, u.username, u.status AS \"status: UserStatus\", u.last_login_at,\n                  EXISTS (SELECT 1 FROM local_credentials c WHERE c.user_id = u.id) AS \"has_local_login!\",\n                  (u.oidc_subject IS NOT NULL) AS \"oidc_linked!\",\n                  ARRAY(SELECT d.name FROM department_members m JOIN departments d ON d.id = m.department_id\n                         WHERE m.user_id = u.id ORDER BY m.is_primary DESC, d.name) AS \"departments!\"\n             FROM users u\n            WHERE u.display_name ILIKE $1 OR u.email ILIKE $1\n            ORDER BY u.display_name\n            LIMIT $2",
+  "query": "SELECT u.id, u.display_name, u.email, u.username, u.status AS \"status: UserStatus\", u.last_login_at,\n                  EXISTS (SELECT 1 FROM local_credentials c WHERE c.user_id = u.id) AS \"has_local_login!\",\n                  (u.oidc_subject IS NOT NULL) AS \"oidc_linked!\",\n                  ARRAY(SELECT d.name FROM department_members m JOIN departments d ON d.id = m.department_id\n                         WHERE m.user_id = u.id ORDER BY m.is_primary DESC, d.name) AS \"departments!\"\n             FROM users u\n            WHERE u.display_name ILIKE $1 OR u.email ILIKE $1 OR u.username ILIKE $1\n            ORDER BY u.display_name\n            LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -108,7 +108,7 @@
     "nullable": [
       false,
       false,
-      false,
+      true,
       true,
       false,
       true,
@@ -117,5 +117,5 @@
       null
     ]
   },
-  "hash": "6a6a6de7e13aba8cefd49e5c31174f32faa3e7186e56ec697d5016f0a7be3c2f"
+  "hash": "77679b86952afb9b835a74eb7ff5510bf87ec4b0b1f21fb50f2312ed43af75f0"
 }
