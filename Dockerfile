@@ -25,14 +25,15 @@ LABEL org.opencontainers.image.title="PDMS" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later" \
       org.opencontainers.image.source="https://github.com/wacountyit/pdms"
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin pdms \
- && install -d -o 10001 -g 10001 -m 0750 /var/lib/pdms /var/lib/pdms/blobs /var/lib/pdms/spool
+ && install -d -o 10001 -g 10001 -m 0750 /var/lib/pdms /var/lib/pdms/blobs /var/lib/pdms/spool /var/lib/pdms/import
 COPY --from=build /pdms /usr/local/bin/pdms
 COPY LICENSE /usr/share/doc/pdms/LICENSE
 USER 10001:10001
 EXPOSE 8080
 ENV PDMS_SERVER__BIND=0.0.0.0:8080 \
     PDMS_STORAGE__LOCAL_PATH=/var/lib/pdms/blobs \
-    PDMS_STORAGE__SPOOL_PATH=/var/lib/pdms/spool
+    PDMS_STORAGE__SPOOL_PATH=/var/lib/pdms/spool \
+    PDMS_STORAGE__IMPORT_PATH=/var/lib/pdms/import
 # Named volumes mounted here inherit the ownership above on first use.
 VOLUME ["/var/lib/pdms"]
 HEALTHCHECK --interval=30s --timeout=6s --start-period=20s CMD ["/usr/local/bin/pdms", "healthcheck"]

@@ -46,7 +46,7 @@ if [[ "${backend:-local}" == "local" ]]; then
                                  --filter "label=com.docker.compose.volume=pdmsdata")
   [[ -n "$volume" ]] || { echo "cannot find the pdmsdata volume" >&2; exit 1; }
   docker run --rm -v "$volume:/data:ro" -v "$dest:/backup" postgres:16-alpine sh -c \
-    "tar -C /data -cf /backup/pdmsdata.tar --exclude=./spool . && chown $(id -u):$(id -g) /backup/pdmsdata.tar && chmod 600 /backup/pdmsdata.tar"
+    "tar -C /data -cf /backup/pdmsdata.tar --exclude=./spool --exclude=./import . && chown $(id -u):$(id -g) /backup/pdmsdata.tar && chmod 600 /backup/pdmsdata.tar"
 else
   echo "  file store: backend is $backend; back up the bucket separately"
 fi

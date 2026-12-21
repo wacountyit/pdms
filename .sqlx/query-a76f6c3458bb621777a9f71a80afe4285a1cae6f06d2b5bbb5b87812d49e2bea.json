@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO import_batches (id, created_by, csv_name, csv_text, csv_sha256,\n                                     default_type, default_department, default_owner)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bytea",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a76f6c3458bb621777a9f71a80afe4285a1cae6f06d2b5bbb5b87812d49e2bea"
+}

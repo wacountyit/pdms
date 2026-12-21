@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE import_batches\n            SET state = $2, next_row = $3, created_count = $4, skipped_count = $5, failed = $6,\n                last_error = $7, updated_at = now(),\n                finished_at = CASE WHEN $2 IN ('imported', 'finished_with_problems') THEN now() END\n          WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a0f0d51e2bd5ba19dbd31f73b5c7bae8ce23ee1eaef21c01e5b27d886bb72329"
+}

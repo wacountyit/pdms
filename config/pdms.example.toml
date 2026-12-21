@@ -54,6 +54,7 @@ display_name = "Microsoft"
 backend = "local"               # "local", "s3", or "sharepoint" (document files in SharePoint; needs [graph] and [sharepoint])
 local_path = "data/blobs"       # container: /var/lib/pdms/blobs
 spool_path = "data/spool"       # uploads in progress (always local)
+import_path = "data/import"     # files added on the Import page until the import finishes (always local)
 max_upload_bytes = 104857600    # 100 MB
 clamav_addr = ""                # e.g. "clamav:3310"; empty disables scanning
 clamav_required = true          # with scanning on: reject uploads if clamd is down
@@ -148,6 +149,13 @@ syslog_app_name = "pdms"
 # Records request packages.
 max_documents = 500
 max_bytes = 2147483648         # 2 GB of files per package
+
+[import]
+# Limits for one import on Administration -> Import documents. A larger set of
+# documents goes in several imports. (The CSV itself is limited to 5,000 rows
+# and 10 MB.)
+max_batch_files = 2000
+max_batch_bytes = 5368709120    # 5 GB
 
 [comments]
 # Anyone who can view a document may comment on it (comments never change the

@@ -38,6 +38,28 @@ pub enum FileSource {
     None,
     /// A folder on the server; `file` is a path relative to it.
     Folder(PathBuf),
+    /// Files added to an import on the Import page, by [`staged_key`] of
+    /// their name. A row's `file` is matched by its last part only.
+    Staged(HashMap<String, PlannedFile>),
+}
+
+/// How a file added on the Import page is matched to the CSV: the last part
+/// of the path (so `Leases/2019/a.pdf` matches `a.pdf`), ignoring case,
+/// because Windows names do.
+pub fn staged_key(path: &str) -> String {
+    path.trim()
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase()
+}
+
+/// Where a row's file is looked for, once the source is ready.
+enum Files<'a> {
+    None,
+    Folder(PathBuf),
+    Staged(&'a HashMap<String, PlannedFile>),
 }
 
 /// A file a planned row will store, checked as an upload would be.
@@ -178,9 +200,9 @@ pub async fn check(
         return Ok(result);
     }
 
-    let root = match files {
+    let files = match files {
         FileSource::Folder(dir) => match tokio::fs::canonicalize(dir).await {
-            Ok(r) if r.is_dir() => Some(r),
+            Ok(r) if r.is_dir() => Files::Folder(r),
             _ => {
                 result.problems.push(Problem::file(format!(
                     "The files folder {} doesn't exist or isn't a folder.",
@@ -189,11 +211,15 @@ pub async fn check(
                 return Ok(result);
             }
         },
-        FileSource::None => None,
+        FileSource::Staged(map) => {
+            result.problems.extend(name_clashes(rows));
+            Files::Staged(map)
+        }
+        FileSource::None => Files::None,
     };
 
     for raw in rows {
-        match check_row(core, &lookups, raw, defaults, root.as_deref()).await? {
+        match check_row(core, &lookups, raw, defaults, &files).await? {
             Ok(planned) => result.planned.push(planned),
             Err(problems) => result.problems.extend(problems),
         }
@@ -202,6 +228,37 @@ pub async fn check(
     mark_imported_before(core, &mut result.planned).await?;
     result.problems.sort_by_key(|p| p.row);
     Ok(result)
+}
+
+/// On the Import page files are matched by name only, so two rows naming
+/// different paths with the same name can't both be right.
+fn name_clashes(rows: &[RawRow]) -> Vec<Problem> {
+    let mut by_name: BTreeMap<String, Vec<(usize, String)>> = BTreeMap::new();
+    for raw in rows {
+        if let Some(f) = raw.get("file") {
+            by_name
+                .entry(staged_key(f))
+                .or_default()
+                .push((raw.row, rel_key(f)));
+        }
+    }
+    let mut out = Vec::new();
+    for (name, uses) in by_name {
+        let first = &uses[0].1;
+        if uses.iter().any(|(_, p)| p != first) {
+            for (row, _) in &uses {
+                out.push(Problem::new(
+                    *row,
+                    Some("file"),
+                    format!(
+                        "Rows {} name different files called “{name}”. Files added here are matched by name, so rename one.",
+                        list(&uses.iter().map(|(r, _)| *r).collect::<Vec<_>>())
+                    ),
+                ));
+            }
+        }
+    }
+    out
 }
 
 /// Which rows a live document already came from (spec §3.5).
@@ -291,7 +348,7 @@ async fn check_row(
     lookups: &Lookups,
     raw: &RawRow,
     defaults: &Defaults,
-    root: Option<&Path>,
+    files: &Files<'_>,
 ) -> CoreResult<Result<PlannedRow, Vec<Problem>>> {
     let row = raw.row;
     let mut problems = Vec::new();
@@ -439,18 +496,31 @@ async fn check_row(
     }
     let file = match raw.get("file") {
         None => None,
-        Some(rel) => match root {
-            None => {
+        Some(rel) => match files {
+            Files::None => {
                 problem(
                     Some("file"),
                     "This row names a file, but no files folder was given.".into(),
                 );
                 None
             }
-            Some(root) => match resolve_file(core, root, rel).await {
+            Files::Folder(root) => match resolve_file(core, root, rel).await {
                 Ok(f) => Some((rel_key(rel), f)),
                 Err(e) => {
                     problem(Some("file"), e);
+                    None
+                }
+            },
+            Files::Staged(map) => match map.get(&staged_key(rel)) {
+                Some(f) => Some((rel_key(rel), f.clone())),
+                None => {
+                    problem(
+                        Some("file"),
+                        format!(
+                            "The file “{}” hasn't been added to this import.",
+                            rel.trim()
+                        ),
+                    );
                     None
                 }
             },

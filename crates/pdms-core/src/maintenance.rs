@@ -239,6 +239,28 @@ pub fn worker(core: &Core) -> Worker {
     } else {
         worker
     };
+    // Imports started on the Import page, and the clean-up of unstarted ones.
+    use crate::import::batch;
+    let worker = worker
+        .handle_job(batch::IMPORT_JOB, {
+            let core = core.clone();
+            move |job| {
+                let core = core.clone();
+                async move { batch::run_job(&core, &job).await }
+            }
+        })
+        .handle(batch::CLEANUP_JOB, {
+            let core = core.clone();
+            move |_| {
+                let core = core.clone();
+                async move {
+                    let n = batch::cleanup(&core).await.map_err(|e| e.to_string())?;
+                    tracing::info!(cancelled = n, "unstarted imports cleaned up");
+                    Ok(())
+                }
+            }
+        })
+        .every(batch::CLEANUP_JOB, Duration::from_secs(24 * 3600));
     crate::sharepoint::register_ops_jobs(crate::sharepoint::register_jobs(worker, core), core)
 }
 

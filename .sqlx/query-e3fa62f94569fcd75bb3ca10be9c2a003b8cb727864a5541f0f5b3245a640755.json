@@ -1,0 +1,306 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.id, b.created_by, c.display_name AS created_by_name, b.created_at, b.updated_at,\n                  b.state, b.csv_name, b.csv_text, b.csv_sha256, b.default_type, b.default_department,\n                  b.default_owner, b.total_rows, b.next_row, b.created_count, b.skipped_count, b.failed,\n                  b.started_by, s.display_name AS \"started_by_name?\", b.started_at, b.finished_at,\n                  b.last_error, b.stop_requested,\n                  (SELECT count(*) FROM import_batch_files f WHERE f.batch_id = b.id) AS \"file_count!\",\n                  (SELECT coalesce(sum(size_bytes), 0)::bigint FROM import_batch_files f\n                    WHERE f.batch_id = b.id) AS \"file_bytes!\"\n             FROM import_batches b\n             JOIN users c ON c.id = b.created_by\n             LEFT JOIN users s ON s.id = b.started_by\n            WHERE b.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "created_by_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "csv_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "csv_name"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "csv_text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "csv_text"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "csv_sha256",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "csv_sha256"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "default_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "default_type"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "default_department",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "default_department"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "default_owner",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "default_owner"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "total_rows",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "total_rows"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "next_row",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "next_row"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "created_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "created_count"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "skipped_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "skipped_count"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "failed",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "failed"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "started_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "started_by"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "started_by_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "started_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "finished_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "finished_at"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "last_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "last_error"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "stop_requested",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "import_batches",
+            "name": "stop_requested"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "file_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 24,
+        "name": "file_bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "e3fa62f94569fcd75bb3ca10be9c2a003b8cb727864a5541f0f5b3245a640755"
+}

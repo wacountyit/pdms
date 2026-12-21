@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE import_batches\n            SET state = 'importing', started_by = coalesce(started_by, $2),\n                started_at = coalesce(started_at, now()), total_rows = $3,\n                stop_requested = false, last_error = NULL, updated_at = now()\n          WHERE id = $1 AND state IN ('preparing', 'stopped')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fbd3e08ed71168aa6fa06f26efb9bb336da6c6b985434ed2f7cd9b386e9a19fd"
+}

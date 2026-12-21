@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE import_batches SET stop_requested = true, updated_at = now()\n          WHERE id = $1 AND state = 'importing'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d59cfb1e1c849da8972eced213b92980afc0fd212db35fe905a3f143bac69620"
+}

@@ -9,8 +9,11 @@
 //! - [`forecast`] says what the planned documents would set off: statuses and
 //!   reminders.
 //! - [`run`] creates them, one at a time, safe to run again.
+//! - [`batch`] is the Import page's imports: a CSV and files kept in
+//!   [`staging`] until the worker has imported them.
 //! - [`template`] and [`report`] are the files people download or read.
 
+pub mod batch;
 pub mod check;
 pub mod forecast;
 pub mod lookup;
@@ -18,6 +21,7 @@ pub mod problem;
 pub mod reader;
 pub mod report;
 pub mod run;
+pub mod staging;
 pub mod template;
 pub mod values;
 

@@ -73,6 +73,7 @@ pub struct Config {
     pub audit_forward: AuditForwardConfig,
     pub exports: ExportsConfig,
     pub comments: CommentsConfig,
+    pub import: ImportConfig,
     pub ocr: OcrConfig,
     /// Microsoft Graph as PDMS itself (app-only, certificate). Used by the
     /// Entra user sync and, later, SharePoint storage.
@@ -285,6 +286,9 @@ pub struct StorageConfig {
     pub local_path: PathBuf,
     /// Scratch directory for uploads in progress (always local).
     pub spool_path: PathBuf,
+    /// Files added to an import on the Import page, until it finishes (always
+    /// local; shared by the app and the worker).
+    pub import_path: PathBuf,
     pub max_upload_bytes: u64,
     /// clamd address (`host:port`) to scan uploads; empty disables scanning.
     pub clamav_addr: String,
@@ -299,6 +303,7 @@ impl Default for StorageConfig {
             backend: StorageBackend::Local,
             local_path: PathBuf::from("data/blobs"),
             spool_path: PathBuf::from("data/spool"),
+            import_path: PathBuf::from("data/import"),
             max_upload_bytes: 100 * 1024 * 1024,
             clamav_addr: String::new(),
             clamav_required: true,
@@ -582,6 +587,25 @@ impl Default for ExportsConfig {
         ExportsConfig {
             max_documents: 500,
             max_bytes: 2 * 1024 * 1024 * 1024,
+        }
+    }
+}
+
+/// Bulk import on the Import page (D-125).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ImportConfig {
+    /// Most files one import may hold.
+    pub max_batch_files: u32,
+    /// Most bytes of files one import may hold.
+    pub max_batch_bytes: u64,
+}
+
+impl Default for ImportConfig {
+    fn default() -> Self {
+        ImportConfig {
+            max_batch_files: 2_000,
+            max_batch_bytes: 5 * 1024 * 1024 * 1024,
         }
     }
 }
@@ -913,6 +937,11 @@ impl Config {
         }
         if self.storage.max_upload_bytes == 0 {
             return bad("storage.max_upload_bytes must be positive".into());
+        }
+        if self.import.max_batch_files == 0 || self.import.max_batch_bytes == 0 {
+            return bad(
+                "import.max_batch_files and import.max_batch_bytes must be positive".into(),
+            );
         }
         if !self.auth.oidc.enabled && !self.auth.local.enabled {
             return bad("at least one of auth.oidc and auth.local must be enabled".into());

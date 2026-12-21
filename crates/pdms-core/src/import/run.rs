@@ -187,41 +187,39 @@ async fn spool(core: &Core, f: &PlannedFile) -> CoreResult<Upload> {
     })
 }
 
-fn import_event(ctx: &Ctx, action: &str, batch: Uuid, csv_name: &str) -> AuditEvent {
+/// An import's own audit event (not a document's).
+pub(crate) fn import_event(ctx: &Ctx, action: &str, batch: Uuid, csv_name: &str) -> AuditEvent {
     AuditEvent::new(Category::Admin, action, ctx.actor.clone(), "import")
         .object(batch, Some(csv_name))
         .context("import_batch", batch.to_string())
 }
 
 /// `import.started`: which CSV, how many rows, and who ran it.
-pub async fn record_started(
-    core: &Core,
+pub(crate) fn started_event(
     ctx: &Ctx,
     batch: Uuid,
     csv_name: &str,
     csv_sha256: &str,
     rows: usize,
     by: Option<&str>,
-) -> CoreResult<()> {
-    let mut e = import_event(ctx, "import.started", batch, csv_name)
+) -> AuditEvent {
+    let e = import_event(ctx, "import.started", batch, csv_name)
         .context("csv_sha256", csv_sha256)
         .context("rows", i64::try_from(rows).unwrap_or(i64::MAX));
-    if let Some(by) = by {
-        e = e.context("import_by", by);
+    match by {
+        Some(by) => e.context("import_by", by),
+        None => e,
     }
-    pdms_audit::record(&core.db, vec![e]).await?;
-    Ok(())
 }
 
 /// `import.finished`: the counts, and whether it stopped early.
-pub async fn record_finished(
-    core: &Core,
+pub(crate) fn finished_event(
     ctx: &Ctx,
     batch: Uuid,
     csv_name: &str,
     by: Option<&str>,
     out: &RunOutcome,
-) -> CoreResult<()> {
+) -> AuditEvent {
     let mut e = import_event(ctx, "import.finished", batch, csv_name)
         .context("created", i64::try_from(out.created).unwrap_or(i64::MAX))
         .context("skipped", i64::try_from(out.skipped).unwrap_or(i64::MAX))
@@ -239,6 +237,35 @@ pub async fn record_finished(
     if out.next.is_some() || !out.failed.is_empty() {
         e = e.outcome(AuditOutcome::Failure);
     }
+    e
+}
+
+/// Record `import.started` on its own (the command line: no change of state
+/// goes with it).
+pub async fn record_started(
+    core: &Core,
+    ctx: &Ctx,
+    batch: Uuid,
+    csv_name: &str,
+    csv_sha256: &str,
+    rows: usize,
+    by: Option<&str>,
+) -> CoreResult<()> {
+    let e = started_event(ctx, batch, csv_name, csv_sha256, rows, by);
+    pdms_audit::record(&core.db, vec![e]).await?;
+    Ok(())
+}
+
+/// Record `import.finished` on its own (the command line).
+pub async fn record_finished(
+    core: &Core,
+    ctx: &Ctx,
+    batch: Uuid,
+    csv_name: &str,
+    by: Option<&str>,
+    out: &RunOutcome,
+) -> CoreResult<()> {
+    let e = finished_event(ctx, batch, csv_name, by, out);
     pdms_audit::record(&core.db, vec![e]).await?;
     Ok(())
 }

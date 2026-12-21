@@ -420,6 +420,23 @@ it) and `earlier_reference` (shown and searchable). `import.started` and
 `import.finished` frame a run in the audit log, and each document's events
 carry `import_batch` and `import_row`.
 
+`batch` holds imports started on the Import page (migration `0019`): the
+CSV text and defaults in `import_batches`, and the files added, matched to the
+CSV by name ignoring case, in `import_batch_files`. The files themselves are
+checked and scanned as uploads when added, then kept by `staging` under
+`storage.import_path/<batch>/<sha256>`. Batches are for global administrators
+only, and are checked as the administrator would import them, including the
+Create permission in each row's department. **Import** re-checks, sets the
+batch to `importing` (a partial unique index lets one batch at a time be
+importing) and queues the `import.batch` job in one transaction. Each run of
+the job acts as the administrator who started it, re-checks, creates
+documents for 30 seconds, saves its progress and queues the next run, so a
+stop takes effect between runs and a restart loses nothing. An advisory lock
+per batch keeps two runs of one batch from overlapping. A run stops the batch
+(it can be resumed) if the administrator is no longer one or the check now
+fails. Finished and cancelled batches have their files deleted. The nightly
+`import.cleanup` job cancels batches left unstarted for 14 days.
+
 ## 10. Configuration and branding
 
 `figment`: defaults → `config/pdms.toml` → `PDMS_*` environment variables. Any
