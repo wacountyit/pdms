@@ -11,6 +11,25 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
 
 ## [Unreleased]
 
+### Upgrading
+- Nothing to do. Existing accounts keep their email addresses.
+
+### Added
+- The first administrator can have no email address. The installer asks for
+  one with no default, and `pdms create-admin` takes `--email` as optional; an
+  account without one signs in with its username.
+- CI checks how `install.sh` creates the first administrator
+  (`tools/ci/install-admin-check.sh`).
+
+### Changed
+- `pdms create-admin` resets the account with the given username first, then
+  by email. A username and an email of two different accounts stop it with
+  nothing changed.
+- Email notices to an account without an address are recorded as skipped
+  ("no email address") instead of failing.
+- The installer no longer suggests `admin@<domain>` as the administrator's
+  email.
+
 ## [0.1.1] - 2026-12-18
 
 The first tagged release.

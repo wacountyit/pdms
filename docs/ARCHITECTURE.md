@@ -54,7 +54,7 @@ One Docker image, one binary, subcommands:
 | `pdms serve` | HTTP server |
 | `pdms worker` | Background jobs and scheduler (can also run in-process via `--with-worker` for small installs) |
 | `pdms migrate` | Apply migrations as `pdms_owner` |
-| `pdms create-admin` | Create or reset a break-glass local admin |
+| `pdms create-admin` | Create or reset a break-glass local admin, found by username (or email); the email address is optional (D-124) |
 | `pdms verify-audit` | Validate the audit hash chain; non-zero exit on any break |
 | `pdms verify-integrity` | `verify-audit` plus re-hash every stored file against the DB (Phase 4) |
 | `pdms seed-demo` | Load the demo dataset |

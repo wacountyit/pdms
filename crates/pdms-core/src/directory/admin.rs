@@ -11,11 +11,11 @@ use crate::crypto::Keys;
 use crate::error::{CoreError, CoreResult};
 use crate::model::{MembershipSource, UserStatus};
 
-fn event(ctx: &Ctx, category: Category, action: &str, object_type: &str) -> AuditEvent {
+pub(super) fn event(ctx: &Ctx, category: Category, action: &str, object_type: &str) -> AuditEvent {
     AuditEvent::new(category, action, ctx.actor.clone(), object_type)
 }
 
-fn clean_name(s: &str, what: &str) -> CoreResult<String> {
+pub(super) fn clean_name(s: &str, what: &str) -> CoreResult<String> {
     let s = s.trim();
     if s.is_empty() || s.chars().count() > 200 {
         return Err(CoreError::validation(format!(
@@ -25,7 +25,7 @@ fn clean_name(s: &str, what: &str) -> CoreResult<String> {
     Ok(s.to_owned())
 }
 
-fn clean_email(s: &str) -> CoreResult<String> {
+pub(super) fn clean_email(s: &str) -> CoreResult<String> {
     let s = s.trim();
     let valid = s.len() <= 320
         && s.split_once('@').is_some_and(|(l, d)| {

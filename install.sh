@@ -54,8 +54,8 @@ takes its default or is skipped:
   PDMS_INSTALL_PUBLIC_URL   the URL users open (external proxy)
   PDMS_INSTALL_PROXY_IP     your reverse proxy's IP address (external proxy)
   PDMS_INSTALL_DB_PORT      expose PostgreSQL on 127.0.0.1 at this port, or "yes" for the first free one (blank: don't)
-  PDMS_INSTALL_ADMIN_EMAIL, PDMS_INSTALL_ADMIN_USERNAME (default: sysadmin), PDMS_INSTALL_ADMIN_NAME,
-  PDMS_INSTALL_ADMIN_PASSWORD (blank: generated)
+  PDMS_INSTALL_ADMIN_USERNAME (default: sysadmin), PDMS_INSTALL_ADMIN_EMAIL (blank: none),
+  PDMS_INSTALL_ADMIN_NAME, PDMS_INSTALL_ADMIN_PASSWORD (blank: generated)
   PDMS_INSTALL_OCR, PDMS_INSTALL_CLAMAV   include the OCR / virus-scanning container: yes | no (default: no)
   PDMS_INSTALL_MOVE_SETTINGS              an upgrade moves the settings an earlier installer wrote
                                           into Administration: yes | no (default: yes)
@@ -601,10 +601,8 @@ ADMIN_PASSWORD_SHOWN=""
 ADMIN_CREATED_NOW=false
 if configuring admin || [[ -z "$(env_get PDMS_ADMIN_CREATED)" ]]; then
   say "First administrator (break-glass local account)"
-  note "This account signs in with a username (or email), a password and an authenticator app code. Keep it for"
+  note "This account signs in with a username, a password and an authenticator app code. Keep it for"
   note "emergencies once Entra ID sign-in works. --configure admin resets it."
-  admin_domain=$(env_get PDMS_DOMAIN)
-  ask ADMIN_EMAIL "Administrator email" "admin@${admin_domain:-example.org}"
   ask ADMIN_USERNAME "Administrator username" "sysadmin"
   while [[ ! "$ADMIN_USERNAME" =~ ^[A-Za-z0-9._-]{2,64}$ ]]; do
     if $NON_INTERACTIVE || [[ -n "${PDMS_INSTALL_ADMIN_USERNAME:-}" ]]; then
@@ -613,6 +611,9 @@ if configuring admin || [[ -z "$(env_get PDMS_ADMIN_CREATED)" ]]; then
     echo "   Usernames are 2-64 letters, numbers, dots, dashes or underscores."
     ask ADMIN_USERNAME "Administrator username" "sysadmin"
   done
+  note "An email address is optional. Without one, this account gets administrator notices only in"
+  note "PDMS. Don't use a real person's address: it would block their Microsoft sign-in."
+  ask ADMIN_EMAIL "Administrator email (optional, Enter for none)" ""
   ask ADMIN_NAME "Administrator name" "PDMS Administrator"
   if [[ -n "${PDMS_INSTALL_ADMIN_PASSWORD:-}" ]]; then
     admin_password=$PDMS_INSTALL_ADMIN_PASSWORD
@@ -655,13 +656,14 @@ if [[ $MOVE_SETTINGS == yes ]]; then
   note "Moved. Change them under Administration from now on."
 fi
 
-if [[ -n "$ADMIN_EMAIL" ]]; then
+if [[ -n "$ADMIN_USERNAME" ]]; then
   admins=$(docker compose exec -T postgres psql -U postgres -d pdms -Atc \
     "SELECT count(*) FROM role_assignments a JOIN roles r ON r.id = a.role_id JOIN users u ON u.id = a.user_id
       WHERE r.key = 'admin' AND a.department_id IS NULL AND u.status = 'active'" </dev/null 2>/dev/null || echo 0)
   if configuring admin || [[ "${admins:-0}" == 0 ]]; then
     PDMS_INSTALL_ADMIN_PASSWORD=$admin_password docker compose run --rm -T -e PDMS_INSTALL_ADMIN_PASSWORD app \
-      create-admin --email "$ADMIN_EMAIL" --username "$ADMIN_USERNAME" --name "$ADMIN_NAME" --password-env PDMS_INSTALL_ADMIN_PASSWORD </dev/null
+      create-admin ${ADMIN_EMAIL:+--email "$ADMIN_EMAIL"} --username "$ADMIN_USERNAME" --name "$ADMIN_NAME" \
+      --password-env PDMS_INSTALL_ADMIN_PASSWORD </dev/null
     ADMIN_CREATED_NOW=true
   else
     echo "   An administrator already exists; not creating another (use --configure admin to reset)."

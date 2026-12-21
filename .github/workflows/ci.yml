@@ -52,6 +52,14 @@ jobs:
       - run: sqlx migrate run --source migrations
       - run: cargo sqlx prepare --workspace --check -- --all-targets
 
+  install-check:
+    # How install.sh creates the first administrator, with a stand-in docker
+    # command: no build, database or network needed.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tools/ci/install-admin-check.sh
+
   docker:
     runs-on: ubuntu-latest
     steps:

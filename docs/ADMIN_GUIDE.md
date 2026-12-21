@@ -23,7 +23,7 @@ build takes several minutes).
 | Source code URL | Where users can get this installation's source code, as the AGPL-3.0 requires for software used over a network (defaults to the git remote). Linked from every page as **Source code**. |
 | Secrets | Generated once and never overwritten: PostgreSQL superuser, owner, and app passwords (256-bit, hex), and the 512-bit master key. One file each in `secrets/` (directory `0700`), mounted as Docker secrets, never written to `.env` or the configuration. |
 | OCR service, virus scanner | Whether to include each optional container (each about 1 GB). Turning them on and off is done under Administration (section 5). |
-| First administrator | Email, username (default `sysadmin`; preset `PDMS_INSTALL_ADMIN_USERNAME`; checked against the username rules below and shown in the summary), and name. The password is generated and shown once at the end, with the **authenticator (TOTP) secret**: add it to an authenticator app right away. |
+| First administrator | Username (default `sysadmin`; preset `PDMS_INSTALL_ADMIN_USERNAME`; checked against the username rules below and shown in the summary), an optional email address (no default; preset `PDMS_INSTALL_ADMIN_EMAIL`), and name. Leave the email empty unless the address belongs to this account: a real person's address would block their Microsoft sign-in, and a made-up one loses mail. Without one, the account gets administrator notices only in PDMS (D-124). The password is generated and shown once at the end, with the **authenticator (TOTP) secret**: add it to an authenticator app right away. |
 
 Files it writes:
 
@@ -169,11 +169,24 @@ authenticator code. Five failed attempts lock the account for 15 minutes, and
 sign-in attempts are rate-limited per IP.
 
 ```sh
-docker compose run --rm app create-admin --email it-admin@example.org --name "IT Admin" --username sysadmin
+docker compose run --rm app create-admin --name "IT Admin" --username sysadmin
 ```
 
-Running this again for an existing email resets the password and TOTP secret,
-reactivates the account, and signs out its sessions. To turn local sign-in off
+Give `--username`, `--email`, or both. An email address is optional
+(D-124): an account without one signs in with its username, gets
+administrator notices only in PDMS, and can't be mentioned in comments. The
+authenticator app shows the account as its email address, or its username
+without one.
+
+Running this again for the same username (or, without `--username`, the same
+email) resets the password and TOTP secret, reactivates the account, and
+signs out its sessions. It doesn't change the account's name or email. If the
+username and the email belong to two different accounts, it stops and changes
+nothing.
+
+An account without an email always keeps its username: PDMS refuses to clear
+the username or remove its local sign-in until it has an email address
+again. To turn local sign-in off
 entirely after SSO works, set `[auth.local] enabled = false`. The sign-in
 page then shows only the Microsoft button.
 
@@ -200,7 +213,8 @@ Set or clear it:
   for an existing one. In Docker, run them like the other commands:
   `docker compose run --rm app set-username --email <email> --username <name>`.
 - **Installer:** `install.sh` asks "Administrator username" (default
-  `sysadmin`; preset with `PDMS_INSTALL_ADMIN_USERNAME`), validates it, and
+  `sysadmin`; preset with `PDMS_INSTALL_ADMIN_USERNAME`), then an optional
+  email address, validates the username, and
   prints it in the final summary.
 
 A failed sign-in always shows one generic message, so it never reveals whether

@@ -10,7 +10,6 @@ use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use pdms_core::auth::totp;
 use pdms_core::config::LogFormat;
-use pdms_core::model::UserStatus;
 use pdms_core::{Config, Core, Ctx, directory};
 use tokio::sync::watch;
 
@@ -70,13 +69,23 @@ enum Command {
     Worker,
     /// Apply database migrations (requires database.owner_url).
     Migrate,
-    /// Create or reset a break-glass local administrator.
+    /// Create or reset a break-glass local administrator. Give a username, an
+    /// email address, or both; an account without an email address signs in
+    /// with its username. Running it again resets the account with this
+    /// username (or, without one, this email address).
+    #[command(group(
+        clap::ArgGroup::new("sign_in_name")
+            .args(["email", "username"])
+            .required(true)
+            .multiple(true)
+    ))]
     CreateAdmin {
+        /// Email address (optional).
         #[arg(long)]
-        email: String,
+        email: Option<String>,
         #[arg(long)]
         name: String,
-        /// Plain username to sign in with, such as `sysadmin` (optional).
+        /// Plain username to sign in with, such as `sysadmin`.
         #[arg(long)]
         username: Option<String>,
         /// Read the password from this environment variable instead of prompting.
@@ -280,7 +289,7 @@ async fn run(
             let core = connect(config).await?;
             create_admin(
                 &core,
-                &email,
+                email.as_deref(),
                 &name,
                 username.as_deref(),
                 password_env.as_deref(),
@@ -868,75 +877,50 @@ fn read_password(env_var: Option<&str>) -> anyhow::Result<String> {
 
 async fn create_admin(
     core: &Core,
-    email: &str,
+    email: Option<&str>,
     name: &str,
     username: Option<&str>,
     password_env: Option<&str>,
 ) -> anyhow::Result<()> {
     let ctx = Ctx::system("cli:create-admin");
     let password = read_password(password_env)?;
-    pdms_core::auth::password::validate(&password)?;
-
-    let existing = directory::list_users(&core.db, email, 10)
-        .await?
-        .into_iter()
-        .find(|u| {
-            u.email
-                .as_deref()
-                .is_some_and(|e| e.eq_ignore_ascii_case(email))
-        });
-
-    // Validate the username before anything changes (reactivating or creating
-    // the user), so a bad or taken one cannot leave the account half set up.
-    if let Some(username) = username {
-        directory::check_username(&core.db, username, existing.as_ref().map(|u| u.id)).await?;
-    }
-
-    let user_id = match existing {
-        Some(u) => {
-            if u.status != UserStatus::Active {
-                directory::set_user_status(&core.db, &ctx, u.id, UserStatus::Active).await?;
-            }
-            println!("Resetting credentials for existing user {}.", u.label());
-            u.id
-        }
-        None => directory::create_user(&core.db, &ctx, name, email, None).await?,
+    let account = directory::LocalAccount {
+        name,
+        email,
+        username,
+        password: &password,
+        admin: true,
     };
+    let done = directory::provision_local_account(core, &ctx, account).await?;
+    print_local_account(core, &done, "Administrator")
+}
 
-    let secret = totp::generate_secret();
-    directory::set_local_credentials(
-        &core.db,
-        &core.keys,
-        &ctx,
-        user_id,
-        &password,
-        Some(&secret),
-    )
-    .await?;
-
-    if let Some(username) = username {
-        directory::set_username(&core.db, &ctx, user_id, Some(username)).await?;
+/// What `create-admin` (and `create-local-user`) print: how to sign in, and
+/// the authenticator secret, shown once.
+fn print_local_account(
+    core: &Core,
+    done: &directory::Provisioned,
+    what: &str,
+) -> anyhow::Result<()> {
+    if !done.created {
+        println!(
+            "Reset the password and authenticator code of the existing account {}.",
+            done.display_name
+        );
     }
-
-    let admin_role = directory::role_id_by_key(&core.db, pdms_authz::role_keys::ADMIN).await?;
-    let detail = directory::get_user(&core.db, user_id).await?;
-    if !detail
-        .roles
-        .iter()
-        .any(|r| r.role_id == admin_role && r.department_id.is_none())
-    {
-        directory::assign_role(&core.db, &ctx, user_id, admin_role, None).await?;
-    }
-
-    let uri = totp::provisioning_uri(&secret, &core.config().org.name, email)?;
-    println!("\nAdministrator ready: {email}");
-    if let Some(username) = username {
-        println!("Sign in with username {username} (or the email address).");
-    }
+    let label = done.authenticator_label();
+    let uri = totp::provisioning_uri(&done.totp_secret, &core.config().org.name, label)?;
+    println!("\n{what} ready: {label}");
+    let how = match (&done.username, &done.email) {
+        (Some(u), Some(_)) => format!("username {u} (or the email address)"),
+        (Some(u), None) => format!("username {u}"),
+        (None, _) => "the email address".to_owned(),
+    };
+    println!("Sign in with {how}, the password and a 6-digit code from an authenticator app.");
     println!(
-        "Add this account to an authenticator app, then sign in with username or email + password + 6-digit code."
+        "  Secret (manual entry): {}",
+        totp::secret_base32(&done.totp_secret)
     );
-    println!("  Secret (manual entry): {}", totp::secret_base32(&secret));
     println!("  otpauth URI:           {uri}");
     println!(
         "\nStore the secret securely; it is not shown again. Run this command again to reset."

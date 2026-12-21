@@ -9,9 +9,11 @@
 mod admin;
 pub mod entra_sync;
 pub mod entra_values;
+mod local_accounts;
 pub mod sync;
 
 pub use admin::*;
+pub use local_accounts::*;
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
