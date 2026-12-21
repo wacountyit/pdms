@@ -246,6 +246,7 @@ only place that shows work in flight.
 | Work | Who | State | Where I stopped | Updated |
 |---|---|---|---|---|
 | §0.5 item 1: SharePoint live test, continued | WACountyIT | Paused since 2026-10-27, after the upgrade and Test with the full-control check. The owner, 2026-12-17: it resumes first, by whoever has access to the test server | Next: B6 to B9 in SHAREPOINT_SETUP.md, then §1.2 | 2026-12-17 |
+| §0.5 item 4: First administrator account, email optional | AbyssalOath, with Claude | Spec: **In progress** (2026-12-21), a draft for the owner to review. Plan and build: **Not started** | Next: the owner reviews the spec in `docs/superpowers/specs/`; then a plan, then the build | 2026-12-21 |
 | §0.5 item 5: DV, viewing documents in the browser | wc-sstevens (the owner, with Claude) | Spec: **Done** (phase 1 approved 2026-10-30; phase 2 waits, §0.7). Plan: **Done** (2026-10-30). Build: **Done** (2026-10-30): Tasks 1 to 4, each reviewed, then a whole-build review; SharePoint files are now refused while paused, and checked in full before they are shown. Browser check (plan Task 5): **Not started**, the owner's | Next: the owner's browser check on a county PC (plan Task 5), including one PDF and one JPEG on an iPhone or iPad. When it passes, DV phase 1 moves to §0.1. Phase 2 waits for the owner (§0.7) | 2026-10-30 |
 
 §0.5 lists what can start next.
@@ -401,7 +402,7 @@ turns" in `CLAUDE.md`); this table is for the ones that can wait.
 
 | Question | Raised by | What it holds up |
 |---|---|---|
-| None open (2026-12-17) | | |
+| Approve the [first administrator spec](superpowers/specs/2026-12-21-first-admin-email-optional-design.md)? It has four questions in §9: email optional only for accounts with a username; no default email in the installer; a warning when no active administrator has an email; an installer check in CI | AbyssalOath (2026-12-21) | §0.5 item 4, the first administrator account |
 
 ---
 
