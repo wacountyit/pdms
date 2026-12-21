@@ -10,6 +10,7 @@ pub mod collab;
 pub mod doc_admin;
 pub mod documents;
 pub mod exports;
+pub mod import;
 pub mod integrations;
 pub mod microsoft365;
 pub mod ops;

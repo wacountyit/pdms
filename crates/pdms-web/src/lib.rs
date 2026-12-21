@@ -60,8 +60,8 @@ pub fn router(state: AppState) -> Router {
     }
     use routes::{
         admin, api, appointments, audit, auth, branding, collab, doc_admin, documents, exports,
-        integrations, microsoft365, ops, schedule, sharepoint_admin, sign_in, system_settings,
-        workflow,
+        import, integrations, microsoft365, ops, schedule, sharepoint_admin, sign_in,
+        system_settings, workflow,
     };
 
     let admin_routes = Router::new()
@@ -123,6 +123,31 @@ pub fn router(state: AppState) -> Router {
             .unwrap_or(usize::MAX)
             .saturating_add(1024 * 1024),
     );
+
+    // Import documents (D-125): global administrators only. The admin layer
+    // applies, and each handler checks the global role as well. A round of
+    // files must fit the upload limit, as one upload must.
+    let import_routes = Router::new()
+        .route(
+            "/import",
+            get(import::list_page)
+                .post(import::create)
+                .layer(upload_limit),
+        )
+        .route("/import/template", get(import::template_csv))
+        .route("/import/{id}", get(import::batch_page))
+        .route(
+            "/import/{id}/files",
+            post(import::add_files).layer(upload_limit),
+        )
+        .route("/import/{id}/files/remove", post(import::remove_file))
+        .route("/import/{id}/start", post(import::start))
+        .route("/import/{id}/resume", post(import::resume))
+        .route("/import/{id}/stop", post(import::stop))
+        .route("/import/{id}/cancel", post(import::cancel))
+        .route("/import/{id}/progress", get(import::progress))
+        .route("/import/{id}/problems.csv", get(import::problems_csv))
+        .route_layer(from_fn_with_state(state.clone(), require_admin));
 
     let branding_routes = Router::new()
         .route("/branding", get(branding::show).post(branding::save))
@@ -438,7 +463,10 @@ pub fn router(state: AppState) -> Router {
         .route("/logout", post(auth::logout))
         .nest(
             "/admin",
-            admin_routes.merge(doc_admin_routes).merge(branding_routes),
+            admin_routes
+                .merge(doc_admin_routes)
+                .merge(branding_routes)
+                .merge(import_routes),
         )
         .nest("/documents", document_routes)
         .route(

@@ -636,3 +636,35 @@ async fn rows_the_administrator_cant_create_are_problems() {
         CoreError::Validation(_)
     ));
 }
+
+#[tokio::test]
+async fn the_worker_runs_an_import_to_the_end() {
+    let (core, _db) = core().await;
+    let w = world(&core).await;
+    let admin = admin_ctx(&core, &w).await;
+    let id = new_batch(&core, &admin, CSV).await;
+    add(
+        &core,
+        &admin,
+        id,
+        &[("a.pdf", pdf("a")), ("b.pdf", pdf("b"))],
+    )
+    .await;
+    batch::start(&core, &admin, id).await.unwrap();
+
+    let (tx, rx) = tokio::sync::watch::channel(false);
+    let worker = tokio::spawn(pdms_core::maintenance::worker(&core).run(rx));
+    let mut finished = false;
+    for _ in 0..200 {
+        if state(&core, &admin, id).await != BatchState::Importing {
+            finished = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    tx.send(true).unwrap();
+    worker.await.unwrap();
+    assert!(finished, "the worker didn't finish the import");
+    let b = batch::get(&core, &admin, id).await.unwrap();
+    assert_eq!((b.state, b.created_count), (BatchState::Imported, 3));
+}

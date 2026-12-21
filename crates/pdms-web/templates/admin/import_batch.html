@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block heading %}
+<header class="page-head">
+  <div>
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <ol><li><a href="/admin/import">Import documents</a></li><li aria-current="page">{{ csv_name }}</li></ol>
+    </nav>
+    <h1>{{ l.title }}</h1>
+    <p class="page-lede">Created {{ created }}.{% if !started.is_empty() %} Started {{ started }}.{% endif %}{% if !finished.is_empty() %} Finished {{ finished }}.{% endif %} Defaults: {{ defaults }}.</p>
+  </div>
+</header>
+{% endblock %}
+{% block content %}
+{% if let Some(e) = last_error %}{% if stopped() %}<p class="flash flash-error" role="alert">Stopped: {{ e }}</p>{% endif %}{% endif %}
+
+{% if !preparing() %}
+<section class="panel" aria-labelledby="progress-h">
+  <div class="panel-head"><h2 id="progress-h">Progress</h2></div>
+  {% include "partials/import_progress.html" %}
+  {% if importing() && !p.stop_requested %}
+  <form method="post" action="/admin/import/{{ id }}/stop" class="toolbar">
+    <input type="hidden" name="_csrf" value="{{ l.csrf }}">
+    <button type="submit" class="danger">Stop</button>
+  </form>
+  <p class="help">Stopping keeps the documents already created; the import can be resumed later.</p>
+  {% endif %}
+  {% if !failed.is_empty() %}
+  <h3>Rows that failed</h3>
+  <p class="help">These rows weren't imported. Fix them and import a CSV with just these rows, or the whole CSV again: rows already imported are skipped.</p>
+  <div class="table-wrap">
+  <table>
+    <caption class="visually-hidden">Rows that failed</caption>
+    <thead><tr><th scope="col" class="num">Row</th><th scope="col">Why</th></tr></thead>
+    <tbody>{% for f in failed %}<tr><td class="num">{{ f.row }}</td><td>{{ f.message }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if let Some(c) = check %}
+<section class="panel" aria-labelledby="check-h">
+  <div class="panel-head"><h2 id="check-h">Check</h2></div>
+  {% if c.can_start %}<p class="flash flash-ok" role="status">Ready: {{ c.ready }} document{% if c.ready != 1 %}s{% endif %} to import{% if c.imported_before > 0 %}, and {{ c.imported_before }} row{% if c.imported_before != 1 %}s{% endif %} imported before that will be skipped{% endif %}.</p>
+  {% else %}<p class="flash flash-info" role="status">Not ready yet: {% if c.stopping > 0 %}{{ c.stopping }} problem{% if c.stopping != 1 %}s{% endif %} to fix in the CSV{% if !c.missing.is_empty() %}, and {% endif %}{% endif %}{% if !c.missing.is_empty() %}{{ c.missing.len() }} file{% if c.missing.len() != 1 %}s{% endif %} still to add{% endif %}{% if c.stopping == 0 && c.missing.is_empty() %}the CSV has no rows to import{% endif %}.</p>{% endif %}
+  <dl class="facts">
+    <dt>Ready to import</dt><dd>{{ c.ready }}</dd>
+    <dt>Rows with problems</dt><dd>{{ c.rows_with_problems }}</dd>
+    <dt>Imported before (will be skipped)</dt><dd>{{ c.imported_before }}</dd>
+  </dl>
+  {% if c.ready > 0 %}
+  <h3>What the documents would set off</h3>
+  <p class="help">From their dates and statuses, as the scheduler would see them on the night after the import.</p>
+  <dl class="facts">
+    <dt>Overdue for review</dt><dd>{{ c.overdue }}</dd>
+    <dt>Expired</dt><dd>{{ c.expired }}</dd>
+    <dt>Due for renewal</dt><dd>{{ c.renewal_due }}</dd>
+    <dt>Reminders at the next send</dt><dd>{{ c.reminders }}</dd>
+  </dl>
+  {% if !c.reminders_by_owner.is_empty() %}
+  <div class="table-wrap">
+  <table>
+    <caption>Reminders by the documents' owner</caption>
+    <thead><tr><th scope="col">Owner</th><th scope="col" class="num">Reminders</th></tr></thead>
+    <tbody>{% for (owner, n) in c.reminders_by_owner %}<tr><td>{{ owner }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% endif %}
+  {% endif %}
+
+  {% if !c.problems.is_empty() %}
+  <h3 id="problems-h">Problems ({{ c.stopping }}) and warnings ({{ c.warnings }})</h3>
+  <p class="help">Fix the problems in the spreadsheet, then start a new import with the corrected CSV. Warnings don't stop the import. <a href="/admin/import/{{ id }}/problems.csv">{% include "icons/download.html" %}Download as CSV</a></p>
+  <div class="table-wrap">
+  <table aria-labelledby="problems-h">
+    <thead><tr><th scope="col">Where</th><th scope="col">Kind</th><th scope="col">Problem</th></tr></thead>
+    <tbody>{% for p in c.problems %}<tr><td>{{ p.place }}</td><td>{% if p.warning %}<span class="status status-warning">Warning</span>{% else %}<span class="status status-critical">Problem</span>{% endif %}</td><td>{{ p.message }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% endif %}
+
+  {% if !c.missing.is_empty() %}
+  <h3>Files still to add ({{ c.missing.len() }})</h3>
+  <ul class="plain-list">{% for m in c.missing %}<li><code>{{ m }}</code></li>{% endfor %}</ul>
+  {% endif %}
+  {% if !c.unused.is_empty() %}
+  <h3>Files no row names ({{ c.unused.len() }})</h3>
+  <p class="help">They won't be imported. Remove them, or check the CSV's <code>file</code> column.</p>
+  <ul class="plain-list">{% for u in c.unused %}<li><code>{{ u }}</code></li>{% endfor %}</ul>
+  {% endif %}
+
+  {% if c.can_start %}
+  <details class="disclosure">
+    <summary>{% if stopped() %}Resume the import{% else %}Import {{ c.ready }} document{% if c.ready != 1 %}s{% endif %}{% endif %}</summary>
+    <p>{% if stopped() %}The import carries on from where it stopped.{% else %}PDMS creates the documents in the background, as you, and sends their notices as usual. This can't be undone from here: imported documents are deleted one by one, like any other.{% endif %}</p>
+    <form method="post" action="/admin/import/{{ id }}/{% if stopped() %}resume{% else %}start{% endif %}" class="toolbar">
+      <input type="hidden" name="_csrf" value="{{ l.csrf }}">
+      <button type="submit" class="button primary">{% if stopped() %}Resume{% else %}Yes, import {{ c.ready }} document{% if c.ready != 1 %}s{% endif %}{% endif %}</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if preparing() %}
+<section class="panel" aria-labelledby="files-h">
+  <div class="panel-head"><h2 id="files-h">Files ({{ files.len() }}, {{ file_bytes }})</h2></div>
+  <form method="post" action="/admin/import/{{ id }}/files" enctype="multipart/form-data" class="grid-form">
+    <input type="hidden" name="_csrf" value="{{ l.csrf }}">
+    <label for="imp-files">Add files</label>
+    <div><input id="imp-files" name="file" type="file" multiple required aria-describedby="imp-files-help">
+    <p class="help" id="imp-files-help">Choose many at once, up to {{ upload_mb }} MB in all per round; add the rest in more rounds. They're matched to the CSV's <code>file</code> column by name, ignoring folders and upper or lower case. A file with a name already here replaces it. Each is checked and virus-scanned as it's added.</p></div>
+    <span></span><div class="toolbar"><button type="submit" class="button primary">{% include "icons/upload.html" %}Add files</button></div>
+  </form>
+  {% if !files.is_empty() %}
+  <div class="table-wrap">
+  <table>
+    <caption class="visually-hidden">Files added</caption>
+    <thead><tr><th scope="col">Name</th><th scope="col" class="num">Size</th><th scope="col">Added</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+    {% for f in files %}
+      <tr><td><code>{{ f.name }}</code></td><td class="num">{{ f.size }}</td><td>{{ f.added }}</td>
+      <td><form method="post" action="/admin/import/{{ id }}/files/remove" class="inline-form"><input type="hidden" name="_csrf" value="{{ l.csrf }}"><input type="hidden" name="name" value="{{ f.name }}"><button type="submit" class="link danger-link">Remove<span class="visually-hidden"> {{ f.name }}</span></button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if can_cancel() %}
+<details class="disclosure">
+  <summary>Cancel this import</summary>
+  <p>{% if stopped() %}The documents already created stay. The import's files are deleted, and it can't be resumed.{% else %}Nothing has been imported. The CSV stays in the list as a record; the files added are deleted.{% endif %}</p>
+  <form method="post" action="/admin/import/{{ id }}/cancel" class="toolbar">
+    <input type="hidden" name="_csrf" value="{{ l.csrf }}">
+    <button type="submit" class="danger">Cancel the import</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

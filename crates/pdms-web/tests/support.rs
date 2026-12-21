@@ -31,6 +31,7 @@ pub fn config() -> Config {
     let dir = std::env::temp_dir().join(format!("pdms-webtest-{}", Uuid::new_v4()));
     c.storage.local_path = dir.join("blobs");
     c.storage.spool_path = dir.join("spool");
+    c.storage.import_path = dir.join("import");
     c
 }
 
@@ -164,6 +165,17 @@ impl Browser {
         fields: &[(&str, &str)],
         file: Option<(&str, &[u8])>,
     ) -> Resp {
+        let files: Vec<(&str, &[u8])> = file.into_iter().collect();
+        self.multipart_files(path, fields, &files).await
+    }
+
+    /// A multipart POST with any number of `file` parts (a multi-file picker).
+    pub async fn multipart_files(
+        &mut self,
+        path: &str,
+        fields: &[(&str, &str)],
+        files: &[(&str, &[u8])],
+    ) -> Resp {
         let boundary = "----pdmsTestBoundary7MA4YWxkTrZu0gW";
         let mut body: Vec<u8> = Vec::new();
         for (k, v) in fields {
@@ -174,7 +186,7 @@ impl Browser {
                 .as_bytes(),
             );
         }
-        if let Some((name, bytes)) = file {
+        for (name, bytes) in files {
             body.extend_from_slice(
                 format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n").as_bytes(),
             );

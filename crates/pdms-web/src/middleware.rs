@@ -153,6 +153,8 @@ fn is_upload_route(path: &str) -> bool {
             | ["", "documents", _, "versions"]
             | ["", "documents", _, "signatories", _, "signed"]
             | ["", "admin", "branding", "seal"]
+            | ["", "admin", "import"]
+            | ["", "admin", "import", _, "files"]
     )
 }
 
@@ -317,6 +319,9 @@ mod tests {
         assert!(!is_upload_route("/documents/a/b/versions"));
         assert!(is_upload_route("/documents/a/signatories/b/signed"));
         assert!(!is_upload_route("/documents/a/signatories/b/request"));
+        assert!(is_upload_route("/admin/import"));
+        assert!(is_upload_route("/admin/import/0193/files"));
+        assert!(!is_upload_route("/admin/import/0193/files/remove"));
     }
 
     #[test]

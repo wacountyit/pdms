@@ -437,6 +437,15 @@ per batch keeps two runs of one batch from overlapping. A run stops the batch
 fails. Finished and cancelled batches have their files deleted. The nightly
 `import.cleanup` job cancels batches left unstarted for 14 days.
 
+The page is `pdms-web::routes::import` under `/admin/import`, behind the admin
+layer, with each handler also checking the global administrator role
+(`CurrentUser::require_global_admin`, which audits a refusal). The CSV and
+each round of files are multipart uploads (`upload::read_many` for the
+multi-file picker), held to the upload limit per round. While an import runs,
+the progress box polls `/admin/import/{id}/progress` every 5 seconds with
+HTMX; once the import has stopped or finished, the fragment answers with
+`HX-Refresh` so the whole page shows the results.
+
 ## 10. Configuration and branding
 
 `figment`: defaults → `config/pdms.toml` → `PDMS_*` environment variables. Any

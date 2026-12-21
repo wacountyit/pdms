@@ -18,5 +18,7 @@ SELECT json_build_object(
   -- The demo's agreement with history and missed review cycles (shown overdue).
   'doc2',     (SELECT id FROM documents WHERE title LIKE '%Facilities Maintenance with Example Partner' ORDER BY created_at LIMIT 1),
   -- The demo's document with a review round (the workflow section).
-  'doc3',     (SELECT id FROM documents WHERE title = 'Equipment Inspection Services Contract')
+  'doc3',     (SELECT id FROM documents WHERE title = 'Equipment Inspection Services Contract'),
+  -- The latest import, if any (null skips the batch page).
+  'import_batch', (SELECT id FROM import_batches ORDER BY created_at DESC LIMIT 1)
 );

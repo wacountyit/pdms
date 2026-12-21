@@ -52,6 +52,8 @@ pub struct Layout {
     pub can_settings: bool,
     pub can_integrations: bool,
     pub can_sharepoint: bool,
+    /// A global administrator: Administration → Import documents (D-125).
+    pub can_import: bool,
     /// Records request packages: records officers build them, auditors review them.
     pub can_exports: bool,
     pub unread: i64,
@@ -149,6 +151,9 @@ impl Layout {
         }
         if self.can_restore {
             records.push(link("deleted", "Deleted documents"));
+        }
+        if self.can_import {
+            records.push(link("import", "Import documents"));
         }
         let mut notices = Vec::new();
         if self.can_schema {
@@ -257,6 +262,7 @@ impl Layout {
             can_settings: user.can(Capability::ManageSettings),
             can_integrations: user.can(Capability::ManageIntegrations),
             can_sharepoint: user.can(Capability::ManageSharePoint),
+            can_import: user.is_global_admin(),
             can_exports: user.can(Capability::BuildExportPackages)
                 || user.can(Capability::ViewAudit),
             unread: user.unread,

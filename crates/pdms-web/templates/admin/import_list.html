@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block heading %}
+<header class="page-head">
+  <div>
+    <h1>{{ l.title }}</h1>
+    <p class="page-lede">Bring in documents from an earlier system: a CSV with one row per document, and the files it names. PDMS checks everything first and creates nothing until every problem is fixed. Running the same CSV again skips the rows already imported.</p>
+  </div>
+  <div class="page-actions"><a class="button primary" href="#new-import">{% include "icons/plus.html" %}New import</a></div>
+</header>
+{% endblock %}
+{% block content %}
+<section class="panel" aria-labelledby="imports-h">
+  <div class="panel-head"><h2 id="imports-h">Imports</h2></div>
+  {% if batches.is_empty() %}<p class="empty">No imports yet. Start one below.</p>{% else %}
+  <div class="table-wrap">
+  <table>
+    <caption class="visually-hidden">Imports, newest first</caption>
+    <thead><tr><th scope="col">Started</th><th scope="col">CSV</th><th scope="col">By</th><th scope="col">State</th><th scope="col" class="num">Rows</th><th scope="col" class="num">Created</th><th scope="col" class="num">Skipped</th><th scope="col" class="num">Failed</th></tr></thead>
+    <tbody>
+    {% for b in batches %}
+      <tr><td>{{ b.when }}</td><td><a href="/admin/import/{{ b.id }}">{{ b.csv_name }}</a></td><td>{{ b.by }}</td><td><span class="status {{ b.state_class }}">{{ b.state }}</span></td><td class="num">{{ b.rows }}</td><td class="num">{{ b.created }}</td><td class="num">{{ b.skipped }}</td><td class="num">{{ b.failed }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="new-h" id="new-import">
+  <div class="panel-head"><h2 id="new-h">New import</h2></div>
+  <p class="help">Start from the template for the documents' type: it has a column for each detail, including the type's custom fields. An import can hold up to {{ max_files }} files and {{ max_gb }} GB; split larger collections into several imports.</p>
+  <form method="get" action="/admin/import/template" class="inline-form">
+    <label for="tpl-type">Template for</label>
+    <select id="tpl-type" name="type" required>{% for t in types %}<option value="{{ t.0 }}">{{ t.1 }}</option>{% endfor %}</select>
+    <button type="submit">{% include "icons/download.html" %}Download template</button>
+  </form>
+  <form method="post" action="/admin/import" enctype="multipart/form-data" class="grid-form">
+    <input type="hidden" name="_csrf" value="{{ l.csrf }}">
+    <label for="imp-csv">CSV file</label>
+    <div><input id="imp-csv" name="file" type="file" accept=".csv,text/csv" required aria-describedby="imp-csv-help">
+    <p class="help" id="imp-csv-help">UTF-8, as Excel saves with <strong>CSV UTF-8</strong>; up to 5,000 rows and 10 MB.</p></div>
+    <label for="imp-type">Default type</label>
+    <div><select id="imp-type" name="type" aria-describedby="imp-defaults-help"><option value="">None</option>{% for t in types %}<option value="{{ t.0 }}">{{ t.1 }}</option>{% endfor %}</select></div>
+    <label for="imp-dept">Default department</label>
+    <div><select id="imp-dept" name="department" aria-describedby="imp-defaults-help"><option value="">None</option>{% for d in departments %}<option value="{{ d.0 }}">{{ d.1 }}</option>{% endfor %}</select></div>
+    <label for="imp-owner">Default owner</label>
+    <div><input id="imp-owner" name="owner" size="36" autocomplete="off" spellcheck="false" aria-describedby="imp-owner-help imp-defaults-help">
+    <p class="help" id="imp-owner-help">Their email address or username.</p></div>
+    <span></span><p class="help" id="imp-defaults-help">Defaults fill rows that leave the column empty; a row's own value wins.</p>
+    <span></span><div class="toolbar"><button type="submit" class="button primary">{% include "icons/upload.html" %}Upload and check</button></div>
+  </form>
+  <p class="help">Files are added on the next page, in rounds of up to {{ upload_mb }} MB each.</p>
+</section>
+{% endblock %}

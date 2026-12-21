@@ -48,8 +48,15 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
     problem. Running it again skips the rows already imported.
 
   Imported documents keep their number from the earlier system ("earlier
-  reference"), which search finds. The Import page in Administration comes
-  in a later release.
+  reference"), which search finds.
+- **Administration → Import documents**, for global administrators: upload
+  the CSV, add the files it names in rounds with a multi-file picker, and see
+  the check (problems by row and column, files still missing, the reminders
+  the documents would set off) after every change. **Import** runs in the
+  background, with the progress shown on the page; an import can be stopped
+  and resumed, or cancelled before it starts. Each document is created as the
+  administrator who pressed Import, so they need the Create permission in
+  each row's department.
 - Pickers show "Name (username)" for an account without an email address, and
   the user search also matches usernames.
 

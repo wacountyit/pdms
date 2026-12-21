@@ -1,0 +1,11 @@
+<div id="import-progress" class="import-progress" role="status"{% if p.importing %} hx-get="/admin/import/{{ p.id }}/progress" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+  <p><span class="status {{ p.state_class }}">{{ p.state }}</span>
+  {% if p.importing %}{% if p.stop_requested %}Stopping…{% else %}{{ p.done }} of {{ p.total }} rows done.{% endif %}{% endif %}</p>
+  <dl class="facts">
+    <dt>Rows done</dt><dd>{{ p.done }} of {{ p.total }}</dd>
+    <dt>Documents created</dt><dd>{{ p.created }}</dd>
+    <dt>Skipped (imported before)</dt><dd>{{ p.skipped }}</dd>
+    <dt>Rows that failed</dt><dd>{{ p.failed }}</dd>
+  </dl>
+  {% if p.importing %}<p class="help">This updates every few seconds. Closing the page doesn't stop the import. <a href="/admin/import/{{ p.id }}">Refresh</a></p>{% endif %}
+</div>

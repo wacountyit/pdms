@@ -101,6 +101,14 @@ DESKTOP_PAGES = [
     ("admin-sign-in", "/admin/sign-in"),
     ("admin-email", "/admin/email"),
     ("admin-virus-scanning", "/admin/virus-scanning"),
+    # Added by BI (bulk import). The batch page needs an import in the
+    # database (start one on the list page first); without one it is skipped.
+    ("admin-import", "/admin/import"),
+    *(
+        [("admin-import-batch", f"/admin/import/{IDS['import_batch']}")]
+        if IDS.get("import_batch")
+        else []
+    ),
     ("error-404", "/documents/00000000-0000-0000-0000-000000000000"),
     ("source", "/source"),
     ("license", "/license"),

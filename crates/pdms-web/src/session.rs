@@ -42,6 +42,12 @@ impl CurrentUser {
         self.ctx.can(cap)
     }
 
+    /// Holds the administrator role for the whole organization, not only
+    /// for a department.
+    pub fn is_global_admin(&self) -> bool {
+        self.principal().has_org_role(pdms_authz::role_keys::ADMIN)
+    }
+
     /// Require a capability; a denial is recorded in the audit log.
     pub async fn require(
         &self,
@@ -52,6 +58,36 @@ impl CurrentUser {
         if self.can(cap) {
             return Ok(());
         }
+        self.deny(state, resource, "required_capability", format!("{cap:?}"))
+            .await
+    }
+
+    /// Require the organization-wide administrator role (pages for global
+    /// administrators only, such as Import documents); a denial is recorded.
+    pub async fn require_global_admin(
+        &self,
+        state: &AppState,
+        resource: &str,
+    ) -> Result<(), AppError> {
+        if self.is_global_admin() {
+            return Ok(());
+        }
+        self.deny(
+            state,
+            resource,
+            "required_role",
+            "global administrator".to_owned(),
+        )
+        .await
+    }
+
+    async fn deny(
+        &self,
+        state: &AppState,
+        resource: &str,
+        key: &str,
+        required: String,
+    ) -> Result<(), AppError> {
         let event = AuditEvent::new(
             Category::Access,
             "access.denied",
@@ -60,7 +96,7 @@ impl CurrentUser {
         )
         .outcome(Outcome::Denied)
         .object(resource, None)
-        .context("required_capability", format!("{cap:?}"));
+        .context(key, required);
         if let Err(e) = pdms_audit::record(&state.core.db, vec![event]).await {
             tracing::error!(error = %e, "failed to record access denial");
         }

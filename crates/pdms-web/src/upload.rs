@@ -21,11 +21,13 @@ use crate::state::AppState;
 const MAX_TEXT_FIELD: usize = 64 * 1024;
 const MAX_FIELDS: usize = 500;
 
-/// Text fields (repeatable) and at most one file named `file`.
+/// Text fields (repeatable) and at most one file named `file` (or, with
+/// [`read_many`], any number in `files`).
 #[derive(Default)]
 pub struct UploadForm {
     pub fields: BTreeMap<String, Vec<String>>,
     pub file: Option<Upload>,
+    pub files: Vec<Upload>,
 }
 
 impl UploadForm {
@@ -44,7 +46,27 @@ fn bad(e: MultipartError) -> AppError {
 pub async fn read(
     state: &AppState,
     deferred: Option<DeferredCsrf>,
+    mp: Multipart,
+) -> AppResult<UploadForm> {
+    read_inner(state, deferred, mp, false).await
+}
+
+/// Like [`read`], but any number of `file` parts (a multi-file picker),
+/// in `files`. Each is held to the upload limit; the whole request to the
+/// route's body limit.
+pub async fn read_many(
+    state: &AppState,
+    deferred: Option<DeferredCsrf>,
+    mp: Multipart,
+) -> AppResult<UploadForm> {
+    read_inner(state, deferred, mp, true).await
+}
+
+async fn read_inner(
+    state: &AppState,
+    deferred: Option<DeferredCsrf>,
     mut mp: Multipart,
+    many: bool,
 ) -> AppResult<UploadForm> {
     let mut form = UploadForm::default();
     let mut count = 0usize;
@@ -68,7 +90,7 @@ pub async fn read(
         }
         if name == "file" {
             let file_name = field.file_name().unwrap_or("").to_owned();
-            if form.file.is_some() {
+            if !many && form.file.is_some() {
                 return Err(AppError::BadRequest("only one file per upload".into()));
             }
             let limit = state.core.config().storage.max_upload_bytes;
@@ -80,8 +102,13 @@ pub async fn read(
                 any = true;
                 w.write(&chunk).await.map_err(|e| match e {
                     SpoolError::TooLarge { limit } => {
+                        let which = if many && !file_name.is_empty() {
+                            format!("“{}”", sanitize_file_name(&file_name))
+                        } else {
+                            "The file".to_owned()
+                        };
                         AppError::Core(CoreError::Validation(format!(
-                            "The file is larger than the {} MB limit.",
+                            "{which} is larger than the {} MB limit.",
                             limit / (1024 * 1024)
                         )))
                     }
@@ -95,10 +122,15 @@ pub async fn read(
                     .await
                     .map_err(|e| AppError::Core(CoreError::internal(e)))?;
                 if spooled.size > 0 {
-                    form.file = Some(Upload {
+                    let upload = Upload {
                         file: spooled,
                         file_name: sanitize_file_name(&file_name),
-                    });
+                    };
+                    if many {
+                        form.files.push(upload);
+                    } else {
+                        form.file = Some(upload);
+                    }
                 }
             }
             continue;
