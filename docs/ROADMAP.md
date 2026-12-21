@@ -246,7 +246,7 @@ only place that shows work in flight.
 | Work | Who | State | Where I stopped | Updated |
 |---|---|---|---|---|
 | §0.5 item 1: SharePoint live test, continued | WACountyIT | Paused since 2026-10-27, after the upgrade and Test with the full-control check. The owner, 2026-12-17: it resumes first, by whoever has access to the test server | Next: B6 to B9 in SHAREPOINT_SETUP.md, then §1.2 | 2026-12-17 |
-| §0.5 item 4: First administrator account, email optional | AbyssalOath, with Claude | Spec: **In progress** (2026-12-21), a draft for the owner to review. Plan and build: **Not started** | Next: the owner reviews the spec in `docs/superpowers/specs/`; then a plan, then the build | 2026-12-21 |
+| §0.5 item 4: First administrator account, email optional | AbyssalOath, with Claude | Spec: **Done** (approved 2026-12-21). Plan: **Done** (2026-12-21). Build: **Not started** | Next: build phase 1 of the spec's four (§8): migration `0017` and `users.email` as optional in the code, with no behaviour change | 2026-12-21 |
 | §0.5 item 5: DV, viewing documents in the browser | wc-sstevens (the owner, with Claude) | Spec: **Done** (phase 1 approved 2026-10-30; phase 2 waits, §0.7). Plan: **Done** (2026-10-30). Build: **Done** (2026-10-30): Tasks 1 to 4, each reviewed, then a whole-build review; SharePoint files are now refused while paused, and checked in full before they are shown. Browser check (plan Task 5): **Not started**, the owner's | Next: the owner's browser check on a county PC (plan Task 5), including one PDF and one JPEG on an iPhone or iPad. When it passes, DV phase 1 moves to §0.1. Phase 2 waits for the owner (§0.7) | 2026-10-30 |
 
 §0.5 lists what can start next.
@@ -299,7 +299,7 @@ taken up.
 | — | **Published release images** | Tagged images in the GitHub container registry, pinned by the installer (D-119) | Release workflows built 2026-12-17 with H0 (D-123, [RELEASING.md](RELEASING.md)). The first release, 0.1.1, was published 2026-12-18. The installer using the published images still needs a spec. Before go-live | D-123 |
 | later | **Records completeness** | Disposition approval and destruction with hard purge; "requires signatures" enforced; review approval as a per-type gate; staff acknowledgement of policies (all D-119) | Not started; each needs a spec. After go-live | — |
 | later | Public records (FOIA/PIA) requests | Build on the existing records-request packages | Idea | — |
-| — | **First administrator account** | Change how the installer creates the first administrator | Decided 2026-10-28: email becomes optional for the break-glass administrator the installer creates. Not started; needs a short spec, because every account needs an email today (`users.email` is required and unique) | — |
+| — | **First administrator account** | Email optional for the break-glass administrator the installer creates (decided 2026-10-28); a setting, off by default, allows other accounts without one | **Designed:** spec approved 2026-12-21 | [spec](superpowers/specs/2026-12-21-first-admin-email-optional-design.md) |
 
 **Waiting on the county** (needed before sub-projects 1–2 can be tested live;
 the steps are in [SHAREPOINT_SETUP.md](SHAREPOINT_SETUP.md)):
@@ -356,7 +356,9 @@ met, unless the owner says otherwise. Claim it (§0.1a) before you start.
 3. **Sub-project 4, bulk import.** It needs a spec first. P3, which it
    imports into, is merged.
 4. **First administrator account.** Email becomes optional for the
-   break-glass administrator (§0.3). It needs a short spec first.
+   break-glass administrator (§0.3). The
+   [spec](superpowers/specs/2026-12-21-first-admin-email-optional-design.md)
+   was approved on 2026-12-21. Claimed (§0.1a).
 5. **Viewing documents in the browser** (DV in §0.3). Phase 1 is built
    ([plan](superpowers/plans/2026-10-30-document-viewing.md)). Next is the
    browser check on a county PC (plan Task 5, §0.1a), the owner's. Phase 2
@@ -402,7 +404,7 @@ turns" in `CLAUDE.md`); this table is for the ones that can wait.
 
 | Question | Raised by | What it holds up |
 |---|---|---|
-| Approve the [first administrator spec](superpowers/specs/2026-12-21-first-admin-email-optional-design.md)? It has four questions in §9: email optional only for accounts with a username; no default email in the installer; a warning when no active administrator has an email; an installer check in CI | AbyssalOath (2026-12-21) | §0.5 item 4, the first administrator account |
+| None open (2026-12-21) | | |
 
 ---
 
