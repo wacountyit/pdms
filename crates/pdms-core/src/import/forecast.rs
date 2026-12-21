@@ -39,7 +39,7 @@ pub async fn forecast(
     let all_rules = rules::load_all(&core.db).await?;
     let mut f = Forecast::default();
     for p in planned {
-        if p.status != DocumentStatus::Active || p.archive {
+        if p.status != DocumentStatus::Active || p.archive || p.imported_before {
             continue;
         }
         let m = &p.metadata;

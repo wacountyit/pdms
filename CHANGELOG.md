@@ -13,6 +13,8 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
 
 ### Upgrading
 - Nothing to do. Existing accounts keep their email addresses.
+- Migration `0018` adds two columns to documents for the bulk import; run
+  `pdms migrate` as usual (`./install.sh` does).
 
 ### Added
 - The first administrator can have no email address. The installer asks for
@@ -29,12 +31,19 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
   role.
 - Administration warns on the Users and Email pages when no active
   administrator has an email address.
-- Bulk import, first part: `pdms import template --type <type>` prints the
-  CSV template for a document type, and `pdms import check --csv <file>
-  --files <folder>` checks a CSV of existing documents and their files
-  without importing anything. It lists every problem by row and column, and
-  the reminders the documents would cause. Importing comes in a later
-  release.
+- Bulk import from the command line:
+  - `pdms import template --type <type>` prints the CSV template for a
+    document type;
+  - `pdms import check --csv <file> --files <folder>` checks a CSV of
+    existing documents and their files without importing anything. It lists
+    every problem by row and column, and the reminders the documents would
+    cause;
+  - `pdms import run` imports them, creating nothing if any row has a
+    problem. Running it again skips the rows already imported.
+
+  Imported documents keep their number from the earlier system ("earlier
+  reference"), which search finds. The Import page in Administration comes
+  in a later release.
 - Pickers show "Name (username)" for an account without an email address, and
   the user search also matches usernames.
 

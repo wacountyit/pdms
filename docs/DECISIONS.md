@@ -1388,10 +1388,11 @@ How a department's existing documents come into PDMS
 - **Nothing is created while any row has a problem.** A dry run (and the
   page's check) lists every problem by row and column first, and forecasts
   the reminders the import will cause.
-- **Running again is safe.** Each document keeps its earlier reference, or
-  its file name, in `documents.import_ref`, unique among live documents;
-  rows already imported are skipped. The reference is shown on the document
-  page and is searchable.
+- **Running again is safe.** Each document keeps a key in
+  `documents.import_ref` (its earlier reference, or its file's path), unique
+  among live documents; rows already imported are skipped. The earlier
+  reference itself is kept in `documents.earlier_reference`, shown on the
+  document page and searchable.
 - **Statuses:** Draft, Active or Archived. The date-driven statuses follow
   from the dates as usual.
 - **No special reminder rule:** imported documents with past dates get the

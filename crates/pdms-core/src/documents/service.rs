@@ -699,6 +699,18 @@ async fn names_for(core: &Core, ids: &[Uuid]) -> CoreResult<BTreeMap<Uuid, Strin
     Ok(rows.into_iter().map(|r| (r.id, r.name)).collect())
 }
 
+/// The import run and row, on an imported document's events.
+fn with_import(e: AuditEvent, import: Option<&ImportInfo>) -> AuditEvent {
+    let Some(i) = import else { return e };
+    let e = e
+        .context("import_batch", i.batch.to_string())
+        .context("import_row", i64::try_from(i.row).unwrap_or(i64::MAX));
+    match &i.by {
+        Some(by) => e.context("import_by", by.clone()),
+        None => e,
+    }
+}
+
 fn file_context(e: AuditEvent, f: &StoredFile) -> AuditEvent {
     e.context("file_name", f.file_name.clone())
         .context("sha256", f.sha256.hex())
@@ -763,7 +775,46 @@ pub async fn validate_new(
     Ok(meta.next_review_date)
 }
 
+/// Where an imported document came from (bulk import, D-125).
+#[derive(Clone, Debug, Default)]
+pub struct ImportInfo {
+    /// The import run.
+    pub batch: Uuid,
+    /// The CSV row, as a spreadsheet numbers it.
+    pub row: usize,
+    /// Recognizes the row if the import is run again; unique among live
+    /// documents (`documents_import_ref_live`).
+    pub key: Option<String>,
+    /// Its number or name in the earlier system: shown and searchable.
+    pub reference: Option<String>,
+    /// Who ran the import, when the actor is the system (`pdms import run --by`).
+    pub by: Option<String>,
+}
+
+/// Refused: a live document already came from this import row.
+pub const ALREADY_IMPORTED: &str = "This row was imported before.";
+
 pub async fn create(core: &Core, ctx: &Ctx, new: NewDocument) -> CoreResult<Uuid> {
+    create_inner(core, ctx, new, None).await
+}
+
+/// [`create`] for the bulk import: the same checks, storage and audit, and the
+/// document also records where it came from.
+pub async fn create_imported(
+    core: &Core,
+    ctx: &Ctx,
+    new: NewDocument,
+    import: &ImportInfo,
+) -> CoreResult<Uuid> {
+    create_inner(core, ctx, new, Some(import)).await
+}
+
+async fn create_inner(
+    core: &Core,
+    ctx: &Ctx,
+    new: NewDocument,
+    import: Option<&ImportInfo>,
+) -> CoreResult<Uuid> {
     access::authorize_create(core, ctx, new.metadata.department_id).await?;
     if !matches!(new.status, DocumentStatus::Draft | DocumentStatus::Active) {
         return Err(CoreError::validation(
@@ -820,8 +871,8 @@ pub async fn create(core: &Core, ctx: &Ctx, new: NewDocument) -> CoreResult<Uuid
         "INSERT INTO documents (id, external_id, document_type_id, department_id, owner_id, title, description,
                                 status, execution_date, effective_date, last_review_date, next_review_date,
                                 renewal_date, expiration_date, review_interval_months, custom_fields,
-                                search_extra, created_by, visibility, archived_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19::text::document_visibility, NULL)",
+                                search_extra, created_by, visibility, archived_at, import_ref, earlier_reference)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19::text::document_visibility, NULL, $20, $21)",
         id,
         external_id,
         meta.document_type_id,
@@ -841,9 +892,17 @@ pub async fn create(core: &Core, ctx: &Ctx, new: NewDocument) -> CoreResult<Uuid
         search_extra(&defs, &meta.custom_fields),
         ctx.user_id(),
         new.visibility.as_str(),
+        import.and_then(|i| i.key.as_deref()),
+        import.and_then(|i| i.reference.as_deref()),
     )
     .execute(&mut *tx)
-    .await?;
+    .await
+    .map_err(|e| match &e {
+        sqlx::Error::Database(db) if db.constraint() == Some("documents_import_ref_live") => {
+            CoreError::Conflict(ALREADY_IMPORTED.to_owned())
+        }
+        _ => CoreError::Db(e),
+    })?;
 
     let mut events = Vec::new();
     for tag in &new.tags {
@@ -910,13 +969,23 @@ pub async fn create(core: &Core, ctx: &Ctx, new: NewDocument) -> CoreResult<Uuid
             doc.tags.iter().map(|t| t.name.clone()).collect::<Vec<_>>(),
         )
         .context("external_id", external_id.as_str());
-    events.push(metadata_changes(e, None, &meta, &names, &defs));
+    let e = match import.and_then(|i| i.reference.as_deref()) {
+        Some(reference) => e.change("earlier_reference", AuditValue::Null, reference),
+        None => e,
+    };
+    events.push(with_import(
+        metadata_changes(e, None, &meta, &names, &defs),
+        import,
+    ));
     if let Some(f) = &stored {
-        events.push(file_context(
-            r.event(ctx, Category::Content, "document.file_uploaded")
-                .context("version", 1)
-                .context("kind", "initial"),
-            f,
+        events.push(with_import(
+            file_context(
+                r.event(ctx, Category::Content, "document.file_uploaded")
+                    .context("version", 1)
+                    .context("kind", "initial"),
+                f,
+            ),
+            import,
         ));
     }
     crate::sharepoint::mirror_later(core, &mut tx, id).await?;
@@ -1419,7 +1488,13 @@ pub async fn restore_deleted(core: &Core, ctx: &Ctx, id: Uuid) -> CoreResult<()>
         id
     )
     .execute(&mut *tx)
-    .await?;
+    .await
+    .map_err(|e| {
+        CoreError::conflict_on_unique(
+            e,
+            "A document imported since this one was deleted came from the same import row, so this one can't be restored.",
+        )
+    })?;
     crate::sharepoint::mirror_later(core, &mut tx, id).await?;
     pdms_audit::append(
         &mut tx,

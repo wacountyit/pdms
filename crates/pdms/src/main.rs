@@ -48,6 +48,18 @@ enum ImportCommand {
         #[arg(long, value_name = "FILE")]
         report: Option<PathBuf>,
     },
+    /// Import a CSV and its files. Checks everything first and creates
+    /// nothing if any row has a problem. Rows imported before are skipped,
+    /// so running it again after a stop carries on. Exits 1 if any row
+    /// failed or it stopped early.
+    Run {
+        #[command(flatten)]
+        input: ImportInput,
+        /// The administrator running it (email or username), recorded in
+        /// the audit log.
+        #[arg(long)]
+        by: Option<String>,
+    },
 }
 
 /// The CSV, its files, and values for every row.
@@ -830,6 +842,64 @@ async fn import_command(core: &Core, command: ImportCommand) -> anyhow::Result<E
             }
             if result.has_problems() {
                 return Ok(ExitCode::from(1));
+            }
+        }
+        ImportCommand::Run { input, by } => {
+            let bytes = std::fs::read(&input.csv)
+                .with_context(|| format!("reading {}", input.csv.display()))?;
+            let csv_name = input.csv.file_name().map_or_else(
+                || "import.csv".to_owned(),
+                |n| n.to_string_lossy().into_owned(),
+            );
+            let defaults = import::Defaults {
+                doc_type: input.doc_type,
+                department: input.department,
+                owner: input.owner,
+            };
+            let files = input
+                .files
+                .map_or(import::FileSource::None, import::FileSource::Folder);
+            let ctx = Ctx::system("cli:import");
+            let progress = |done: usize, total: usize| {
+                if done.is_multiple_of(10) || done == total {
+                    println!("{done} of {total}");
+                }
+            };
+            match import::import_csv(
+                core,
+                &ctx,
+                &csv_name,
+                &bytes,
+                &defaults,
+                &files,
+                by.as_deref(),
+                progress,
+            )
+            .await?
+            {
+                import::ImportResult::Refused(result) => {
+                    print!("{}", import::report::summary_text(&result, None));
+                    println!("Nothing was imported.");
+                    return Ok(ExitCode::from(1));
+                }
+                import::ImportResult::Done { batch, outcome } => {
+                    println!();
+                    println!("Import {batch}:");
+                    println!("Created: {}", outcome.created);
+                    println!("Imported before, skipped: {}", outcome.skipped);
+                    for (row, why) in &outcome.failed {
+                        println!("Row {row}: {why}");
+                    }
+                    if let Some(why) = &outcome.stopped {
+                        println!("Stopped early: {why}");
+                        println!(
+                            "Fix that, then run the same command again: it carries on where it stopped."
+                        );
+                    }
+                    if outcome.stopped.is_some() || !outcome.failed.is_empty() {
+                        return Ok(ExitCode::from(1));
+                    }
+                }
             }
         }
     }

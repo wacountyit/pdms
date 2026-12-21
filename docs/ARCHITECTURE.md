@@ -56,7 +56,7 @@ One Docker image, one binary, subcommands:
 | `pdms migrate` | Apply migrations as `pdms_owner` |
 | `pdms create-admin` | Create or reset a break-glass local admin, found by username (or email); the email address is optional (D-124) |
 | `pdms create-local-user` | The same for a local account with no role; without an email only while Administration allows it (D-124) |
-| `pdms import template\|check` | Bulk import (D-125): print the CSV template for a document type; check a CSV and its files folder, listing every problem by row and column and the reminders the import would cause. Writes nothing. Importing comes later in the BI build |
+| `pdms import template\|check\|run` | Bulk import (D-125): print the CSV template for a document type; check a CSV and its files folder, listing every problem by row and column and the reminders the import would cause (writes nothing); import it, as the system (`cli:import`), skipping rows imported before |
 | `pdms verify-audit` | Validate the audit hash chain; non-zero exit on any break |
 | `pdms verify-integrity` | `verify-audit` plus re-hash every stored file against the DB (Phase 4) |
 | `pdms seed-demo` | Load the demo dataset |
@@ -411,7 +411,14 @@ given (looking values up, never creating them) or problems by row and column,
 and `forecast` says which statuses and reminders the documents would get. The
 check runs `documents::validate_new`, the same validation as `create`, and
 checks files as uploads are checked (size, type, and staying inside the files
-folder).
+folder). `run` creates each row with `documents::create_imported` (the same
+code as `create`), copying its file through the upload spool. A row's own
+failure (a virus) is reported and the run goes on; anything that would hit
+every row stops it. Each document records `import_ref` (its reference, or
+`file:` and its path; unique among live documents, so running again skips
+it) and `earlier_reference` (shown and searchable). `import.started` and
+`import.finished` frame a run in the audit log, and each document's events
+carry `import_batch` and `import_row`.
 
 ## 10. Configuration and branding
 

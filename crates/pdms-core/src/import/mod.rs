@@ -8,6 +8,7 @@
 //!   column, without writing anything.
 //! - [`forecast`] says what the planned documents would set off: statuses and
 //!   reminders.
+//! - [`run`] creates them, one at a time, safe to run again.
 //! - [`template`] and [`report`] are the files people download or read.
 
 pub mod check;
@@ -16,6 +17,7 @@ pub mod lookup;
 pub mod problem;
 pub mod reader;
 pub mod report;
+pub mod run;
 pub mod template;
 pub mod values;
 
@@ -23,3 +25,4 @@ pub use check::{CheckResult, Defaults, FileSource, PlannedFile, PlannedRow, chec
 pub use forecast::{Forecast, forecast};
 pub use problem::{Problem, Severity};
 pub use reader::{RawRow, read};
+pub use run::{ImportResult, RunOptions, RunOutcome, import_csv};

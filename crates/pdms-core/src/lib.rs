@@ -239,6 +239,13 @@ impl Core {
         self.swap_live(next);
     }
 
+    /// Use another virus scanner (tests; the same snapshot otherwise).
+    pub fn set_scanner(&self, scanner: Option<Arc<dyn VirusScanner>>) {
+        let mut next = (*self.live()).clone();
+        next.scanner = scanner;
+        self.swap_live(next);
+    }
+
     /// Use another OCR provider (tests; the same snapshot otherwise).
     pub fn set_ocr(&self, ocr: Option<Arc<dyn ocr::OcrProvider>>) {
         let mut next = (*self.live()).clone();

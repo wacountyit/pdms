@@ -716,3 +716,399 @@ fn problems_go_back_as_csv() {
          0,,Problem,The CSV is too big.\n"
     );
 }
+
+// --- Importing (phase 2) -------------------------------------------------------
+
+/// Rejects any file whose bytes contain `INFECTED`.
+#[derive(Debug)]
+struct MarkerScanner;
+
+#[async_trait::async_trait]
+impl pdms_storage::scan::VirusScanner for MarkerScanner {
+    fn name(&self) -> &'static str {
+        "marker"
+    }
+    async fn scan(
+        &self,
+        path: &Path,
+    ) -> Result<pdms_storage::scan::ScanVerdict, pdms_storage::scan::ScanError> {
+        let bytes = std::fs::read(path).unwrap();
+        Ok(if bytes.windows(8).any(|w| w == b"INFECTED") {
+            pdms_storage::scan::ScanVerdict::Infected("Test.Marker".into())
+        } else {
+            pdms_storage::scan::ScanVerdict::Clean
+        })
+    }
+}
+
+async fn import_in(
+    core: &Core,
+    csv: &str,
+    files: Option<&Path>,
+    by: Option<&str>,
+) -> import::ImportResult {
+    let source = files.map_or(FileSource::None, |p| FileSource::Folder(p.to_owned()));
+    import::import_csv(
+        core,
+        &pdms_core::Ctx::system("cli:import"),
+        "docs.csv",
+        csv.as_bytes(),
+        &Defaults::default(),
+        &source,
+        by,
+        |_, _| {},
+    )
+    .await
+    .unwrap()
+}
+
+fn done(r: import::ImportResult) -> (Uuid, import::RunOutcome) {
+    match r {
+        import::ImportResult::Done { batch, outcome } => (batch, outcome),
+        import::ImportResult::Refused(c) => panic!("refused: {:?}", c.problems),
+    }
+}
+
+struct Imported {
+    id: Uuid,
+    external_id: String,
+    status: String,
+    visibility: String,
+    title: String,
+    import_ref: Option<String>,
+    earlier_reference: Option<String>,
+    created_by: Option<Uuid>,
+    versions: i64,
+    tags: i64,
+}
+
+/// id, external_id, status, visibility, title, import_ref, earlier_reference, created_by
+type DocRow = (
+    Uuid,
+    String,
+    String,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<Uuid>,
+);
+
+async fn imported(core: &Core) -> Vec<Imported> {
+    let rows: Vec<DocRow> =
+        sqlx::query_as(
+            "SELECT id, external_id, status::text, visibility::text, title, import_ref, earlier_reference, created_by
+               FROM documents WHERE deleted_at IS NULL ORDER BY external_id",
+        )
+        .fetch_all(&core.db)
+        .await
+        .unwrap();
+    let mut out = Vec::new();
+    for r in rows {
+        let versions: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM document_versions WHERE document_id = $1 AND file_changed",
+        )
+        .bind(r.0)
+        .fetch_one(&core.db)
+        .await
+        .unwrap();
+        let tags: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM document_tags WHERE document_id = $1")
+                .bind(r.0)
+                .fetch_one(&core.db)
+                .await
+                .unwrap();
+        out.push(Imported {
+            id: r.0,
+            external_id: r.1,
+            status: r.2,
+            visibility: r.3,
+            title: r.4,
+            import_ref: r.5,
+            earlier_reference: r.6,
+            created_by: r.7,
+            versions,
+            tags,
+        });
+    }
+    out
+}
+
+#[tokio::test]
+async fn an_import_creates_each_row_as_the_new_document_page_would() {
+    let (core, _db) = core().await;
+    setup(&core).await;
+    tags::create_curated(&core.db, &system(), "Leases", tags::DEFAULT_COLOR, "")
+        .await
+        .unwrap();
+    let dir = folder(&[("sub/lease.pdf", &pdf("lease"))]);
+    let csv = "title,type,department,owner,file,reference,status,visibility,tags,effective_date\n\
+               \"Lease, Main St\",contract,OPS,owner@x.org,sub/lease.pdf,OLD-1,,county-wide,Leases,7/1/2019\n\
+               Old policy,policy,OPS,opsowner,,OLD-2,archived,,,\n\
+               Draft notes,policy,OPS,owner@x.org,,,draft,restricted,,\n";
+    let (batch, out) = done(import_in(&core, csv, Some(&dir), Some("opsowner")).await);
+    assert_eq!(out.created, 3);
+    assert_eq!((out.skipped, out.failed.len(), out.next), (0, 0, None));
+
+    let docs = imported(&core).await;
+    assert_eq!(docs.len(), 3);
+    let lease = docs.iter().find(|d| d.title == "Lease, Main St").unwrap();
+    assert!(
+        lease.external_id.starts_with("CON-"),
+        "{}",
+        lease.external_id
+    );
+    assert_eq!(lease.status, "active");
+    assert_eq!(lease.visibility, "county_wide");
+    assert_eq!(lease.import_ref.as_deref(), Some("OLD-1"));
+    assert_eq!(lease.earlier_reference.as_deref(), Some("OLD-1"));
+    assert_eq!(lease.created_by, None, "the system created it");
+    assert_eq!((lease.versions, lease.tags), (1, 1));
+    let view = pdms_core::documents::view(&core, &system(), lease.id)
+        .await
+        .unwrap();
+    assert_eq!(view.document.effective_date, Some(date("2019-07-01")));
+    let old = docs.iter().find(|d| d.title == "Old policy").unwrap();
+    assert_eq!(old.status, "archived");
+    let draft = docs.iter().find(|d| d.title == "Draft notes").unwrap();
+    assert_eq!(
+        (draft.status.as_str(), draft.visibility.as_str()),
+        ("draft", "restricted")
+    );
+    assert_eq!(draft.import_ref, None, "no reference and no file: no key");
+
+    // The audit log: started, each document's usual events with the batch
+    // and row, the archiving, finished.
+    let actions = audit_actions(&core).await;
+    let actions: Vec<String> = actions
+        .into_iter()
+        .filter(|a| a != "document.viewed")
+        .collect();
+    let tail: Vec<&str> = actions[actions.len() - 7..]
+        .iter()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        tail,
+        vec![
+            "import.started",
+            "document.created",
+            "document.file_uploaded",
+            "document.created",
+            "document.status_changed",
+            "document.created",
+            "import.finished",
+        ]
+    );
+    let ctx: Vec<(String, serde_json::Value)> = sqlx::query_as(
+        "SELECT action, context FROM audit_log WHERE action IN ('document.created', 'document.file_uploaded', 'import.started', 'import.finished') ORDER BY seq",
+    )
+    .fetch_all(&core.db)
+    .await
+    .unwrap();
+    for (action, c) in &ctx {
+        assert_eq!(c["import_batch"], batch.to_string(), "{action}");
+        assert_eq!(c["import_by"], "owner@x.org <owner@x.org>", "{action}");
+    }
+    let (_, created) = ctx.iter().find(|(a, _)| a == "document.created").unwrap();
+    assert_eq!(created["import_row"], 2);
+    let (_, finished) = ctx.iter().find(|(a, _)| a == "import.finished").unwrap();
+    assert_eq!(finished["created"], 3);
+}
+
+#[tokio::test]
+async fn one_problem_anywhere_imports_nothing() {
+    let (core, _db) = core().await;
+    setup(&core).await;
+    let before = audit_actions(&core).await.len();
+    let csv =
+        "title,type,department,owner\nGood,policy,OPS,owner@x.org\nBad,nosuch,OPS,owner@x.org\n";
+    match import_in(&core, csv, None, None).await {
+        import::ImportResult::Refused(c) => assert_eq!(places(&c), vec![(3, Some("type".into()))]),
+        import::ImportResult::Done { .. } => panic!("imported despite a problem"),
+    }
+    assert!(imported(&core).await.is_empty());
+    assert_eq!(
+        audit_actions(&core).await.len(),
+        before,
+        "no import.started either"
+    );
+
+    // `--by` must name an active person.
+    let csv = "title,type,department,owner\nGood,policy,OPS,owner@x.org\n";
+    let err = import::import_csv(
+        &core,
+        &pdms_core::Ctx::system("cli:import"),
+        "docs.csv",
+        csv.as_bytes(),
+        &Defaults::default(),
+        &FileSource::None,
+        Some("typo@x.org"),
+        |_, _| {},
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(err, pdms_core::CoreError::Validation(_)),
+        "{err:?}"
+    );
+    assert!(imported(&core).await.is_empty());
+}
+
+#[tokio::test]
+async fn running_again_creates_only_what_is_new() {
+    let (core, _db) = core().await;
+    setup(&core).await;
+    let dir = folder(&[("a.pdf", &pdf("a")), ("b.pdf", &pdf("b"))]);
+    let first = "title,type,department,owner,file,reference\n\
+                 A,other,OPS,owner@x.org,a.pdf,\n\
+                 B,other,OPS,owner@x.org,,REF-B\n";
+    let (_, out) = done(import_in(&core, first, Some(&dir), None).await);
+    assert_eq!(out.created, 2);
+
+    // The check says what would be skipped.
+    let r = check_in(&core, first, Some(&dir), &Defaults::default()).await;
+    assert_eq!((r.ready(), r.imported_before()), (0, 2));
+    assert!(report::summary_text(&r, None).contains("Imported before (will be skipped): 2"));
+
+    // The same CSV, a fixed title on a row that was imported (it stays as it
+    // was), and one new row.
+    let second = "title,type,department,owner,file,reference\n\
+                  A,other,OPS,owner@x.org,a.pdf,\n\
+                  B renamed,other,OPS,owner@x.org,,REF-B\n\
+                  C,other,OPS,owner@x.org,b.pdf,\n";
+    let (_, out) = done(import_in(&core, second, Some(&dir), None).await);
+    assert_eq!((out.created, out.skipped), (1, 2));
+    let titles: Vec<String> = imported(&core).await.into_iter().map(|d| d.title).collect();
+    assert_eq!(titles, vec!["A", "B", "C"]);
+
+    // A deleted document no longer counts: importing it again makes a new one,
+    // and the deleted one can't then be restored over it.
+    let a = imported(&core)
+        .await
+        .into_iter()
+        .find(|d| d.title == "A")
+        .unwrap();
+    pdms_core::documents::delete(&core, &system(), a.id, "test")
+        .await
+        .unwrap();
+    let (_, out) = done(import_in(&core, second, Some(&dir), None).await);
+    assert_eq!((out.created, out.skipped), (1, 2));
+    let err = pdms_core::documents::restore_deleted(&core, &system(), a.id)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, pdms_core::CoreError::Conflict(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn a_rejected_file_fails_its_row_and_the_rest_go_on() {
+    let (core, _db) = core().await;
+    setup(&core).await;
+    core.set_scanner(Some(std::sync::Arc::new(MarkerScanner)));
+    let dir = folder(&[
+        ("ok.pdf", &pdf("fine")),
+        ("bad.pdf", &pdf("INFECTED")),
+        ("ok2.pdf", &pdf("also fine")),
+    ]);
+    let csv = "title,type,department,owner,file\n\
+               A,policy,OPS,owner@x.org,ok.pdf\n\
+               B,policy,OPS,owner@x.org,bad.pdf\n\
+               C,policy,OPS,owner@x.org,ok2.pdf\n";
+    let (_, out) = done(import_in(&core, csv, Some(&dir), None).await);
+    assert_eq!(out.created, 2);
+    assert_eq!(out.failed.len(), 1);
+    assert_eq!(out.failed[0].0, 3);
+    assert!(
+        out.failed[0].1.contains("virus scanner"),
+        "{}",
+        out.failed[0].1
+    );
+    assert_eq!(out.next, None);
+    assert!(
+        audit_actions(&core)
+            .await
+            .contains(&"document.upload_rejected".to_owned())
+    );
+
+    // Fixed and run again: only the failed row is created.
+    std::fs::write(dir.join("bad.pdf"), pdf("clean now")).unwrap();
+    let (_, out) = done(import_in(&core, csv, Some(&dir), None).await);
+    assert_eq!((out.created, out.skipped), (1, 2));
+}
+
+#[tokio::test]
+async fn a_time_budget_splits_the_work_without_creating_twice() {
+    let (core, _db) = core().await;
+    setup(&core).await;
+    let csv = "title,type,department,owner,reference\n\
+               A,policy,OPS,owner@x.org,R1\n\
+               B,policy,OPS,owner@x.org,R2\n\
+               C,policy,OPS,owner@x.org,R3\n";
+    let rows = import::read(csv.as_bytes()).unwrap();
+    let planned = import::check(&core, &rows, &Defaults::default(), &FileSource::None)
+        .await
+        .unwrap()
+        .planned;
+    let opts = import::RunOptions {
+        batch: Uuid::now_v7(),
+        by: None,
+        budget: Some(std::time::Duration::ZERO),
+    };
+    let ctx = pdms_core::Ctx::system("test");
+    let mut at = 0;
+    let mut runs = 0;
+    loop {
+        let out = import::run::run(&core, &ctx, &planned, at, &opts, |_, _| {})
+            .await
+            .unwrap();
+        runs += 1;
+        assert_eq!(out.created, 1, "one row per run with no time left");
+        match out.next {
+            Some(n) => at = n,
+            None => break,
+        }
+    }
+    assert_eq!(runs, 3);
+    // Starting again from the top skips everything.
+    let out = import::run::run(
+        &core,
+        &ctx,
+        &planned,
+        0,
+        &import::RunOptions {
+            budget: None,
+            ..opts
+        },
+        |_, _| {},
+    )
+    .await
+    .unwrap();
+    assert_eq!((out.created, out.skipped), (0, 3));
+}
+
+#[tokio::test]
+async fn an_imported_document_is_found_by_its_earlier_reference() {
+    let (core, _db) = core().await;
+    setup(&core).await;
+    done(
+        import_in(
+            &core,
+            "title,type,department,owner,reference\nLease,contract,OPS,owner@x.org,AG-1987-42\n",
+            None,
+            None,
+        )
+        .await,
+    );
+    let found = pdms_core::documents::search::search(
+        &core,
+        &system(),
+        &pdms_core::documents::search::DocumentFilter {
+            q: Some("AG-1987-42".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(found.items.len(), 1);
+    assert_eq!(found.items[0].title, "Lease");
+}

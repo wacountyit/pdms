@@ -70,6 +70,9 @@ pub struct PlannedRow {
     pub file: Option<PlannedFile>,
     /// As it will be stored: computed from the review cycle when empty.
     pub next_review_date: Option<NaiveDate>,
+    /// A live document already came from this row (spec §3.5): the import
+    /// skips it.
+    pub imported_before: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -100,13 +103,18 @@ impl CheckResult {
         self.problem_rows().len()
     }
 
-    /// Rows that passed every check of their own.
+    /// New rows that passed every check of their own.
     pub fn ready(&self) -> usize {
         let bad = self.problem_rows();
         self.planned
             .iter()
-            .filter(|p| !bad.contains(&p.row))
+            .filter(|p| !bad.contains(&p.row) && !p.imported_before)
             .count()
+    }
+
+    /// Rows a live document already came from; an import skips them.
+    pub fn imported_before(&self) -> usize {
+        self.planned.iter().filter(|p| p.imported_before).count()
     }
 }
 
@@ -191,8 +199,33 @@ pub async fn check(
         }
     }
     duplicates(rows, &mut result);
+    mark_imported_before(core, &mut result.planned).await?;
     result.problems.sort_by_key(|p| p.row);
     Ok(result)
+}
+
+/// Which rows a live document already came from (spec §3.5).
+async fn mark_imported_before(core: &Core, planned: &mut [PlannedRow]) -> CoreResult<()> {
+    let keys: Vec<String> = planned
+        .iter()
+        .filter_map(|p| p.import_key.clone())
+        .collect();
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let found: std::collections::HashSet<String> = sqlx::query_scalar!(
+        r#"SELECT import_ref AS "k!" FROM documents
+            WHERE import_ref = ANY($1) AND deleted_at IS NULL"#,
+        &keys
+    )
+    .fetch_all(&core.db)
+    .await?
+    .into_iter()
+    .collect();
+    for p in planned {
+        p.imported_before = p.import_key.as_ref().is_some_and(|k| found.contains(k));
+    }
+    Ok(())
 }
 
 /// Repeated references are problems, found on every row (even one with
@@ -398,6 +431,12 @@ async fn check_row(
     }
 
     let reference = raw.get("reference").map(str::to_owned);
+    if reference.as_ref().is_some_and(|r| r.chars().count() > 500) {
+        problem(
+            Some("reference"),
+            "The reference is longer than 500 characters.".into(),
+        );
+    }
     let file = match raw.get("file") {
         None => None,
         Some(rel) => match root {
@@ -466,6 +505,7 @@ async fn check_row(
         tags,
         file: file.map(|(_, f)| f),
         next_review_date,
+        imported_before: false,
     }))
 }
 

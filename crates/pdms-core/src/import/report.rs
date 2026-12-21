@@ -42,6 +42,11 @@ pub fn summary_text(result: &CheckResult, forecast: Option<&Forecast>) -> String
     let warnings = result.problems.iter().filter(|p| !p.stops_import()).count();
     let _ = writeln!(out, "Rows: {}", result.rows);
     let _ = writeln!(out, "Ready to import: {}", result.ready());
+    let _ = writeln!(
+        out,
+        "Imported before (will be skipped): {}",
+        result.imported_before()
+    );
     let _ = writeln!(out, "Rows with problems: {}", result.rows_with_problems());
     if result
         .problems

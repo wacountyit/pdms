@@ -52,6 +52,7 @@ uuid.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+async-trait = "0.1"
 axum.workspace = true
 reqwest.workspace = true
 serde_urlencoded.workspace = true
