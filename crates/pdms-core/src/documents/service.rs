@@ -738,6 +738,31 @@ async fn require_active_user(core: &Core, id: Uuid) -> CoreResult<String> {
     Ok(u.display_name)
 }
 
+/// What `create` checks about a new document's details and owner, before it
+/// stores anything. Shared with the bulk import's check, so the two agree.
+async fn validate_for_create(
+    core: &Core,
+    input: &MetadataInput,
+    owner_id: Uuid,
+) -> CoreResult<(Meta, Vec<FieldDef>)> {
+    let (meta, defs) = validate(core, input, &Value::Object(Default::default()), true).await?;
+    require_active_user(core, owner_id).await?;
+    Ok((meta, defs))
+}
+
+/// Check a new document's details and owner exactly as [`create`] would,
+/// without storing anything (the bulk import's check). Returns the next
+/// review date as it would be stored: computed from the review cycle when
+/// left empty.
+pub async fn validate_new(
+    core: &Core,
+    input: &MetadataInput,
+    owner_id: Uuid,
+) -> CoreResult<Option<NaiveDate>> {
+    let (meta, _) = validate_for_create(core, input, owner_id).await?;
+    Ok(meta.next_review_date)
+}
+
 pub async fn create(core: &Core, ctx: &Ctx, new: NewDocument) -> CoreResult<Uuid> {
     access::authorize_create(core, ctx, new.metadata.department_id).await?;
     if !matches!(new.status, DocumentStatus::Draft | DocumentStatus::Active) {
@@ -745,14 +770,7 @@ pub async fn create(core: &Core, ctx: &Ctx, new: NewDocument) -> CoreResult<Uuid
             "new documents start as Draft or Active",
         ));
     }
-    let (meta, defs) = validate(
-        core,
-        &new.metadata,
-        &Value::Object(Default::default()),
-        true,
-    )
-    .await?;
-    require_active_user(core, new.owner_id).await?;
+    let (meta, defs) = validate_for_create(core, &new.metadata, new.owner_id).await?;
     let stored = match &new.file {
         Some(u) => Some(files::ingest(core, ctx, None, u).await?),
         None => None,

@@ -30,6 +30,47 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+enum ImportCommand {
+    /// Print the CSV template for a document type: the header row and a
+    /// line (starting with #) describing each column.
+    Template {
+        /// The document type's key or name.
+        #[arg(long = "type")]
+        doc_type: String,
+    },
+    /// Check a CSV and its files without importing anything: every problem
+    /// by row and column, then a summary and the reminders it would cause.
+    /// Exits 1 if anything would stop the import.
+    Check {
+        #[command(flatten)]
+        input: ImportInput,
+        /// Also write the problems to this CSV file.
+        #[arg(long, value_name = "FILE")]
+        report: Option<PathBuf>,
+    },
+}
+
+/// The CSV, its files, and values for every row.
+#[derive(clap::Args)]
+struct ImportInput {
+    /// The CSV of document details.
+    #[arg(long)]
+    csv: PathBuf,
+    /// The folder the CSV's `file` paths are relative to.
+    #[arg(long)]
+    files: Option<PathBuf>,
+    /// Document type for rows that leave `type` empty.
+    #[arg(long = "type")]
+    doc_type: Option<String>,
+    /// Department (code or name) for rows that leave `department` empty.
+    #[arg(long)]
+    department: Option<String>,
+    /// Owner (email or username) for rows that leave `owner` empty.
+    #[arg(long)]
+    owner: Option<String>,
+}
+
+#[derive(Subcommand)]
 enum SettingsCommand {
     /// Every setting, its effective value (secrets only as set or not set),
     /// and where it comes from: the configuration file, Administration (the
@@ -175,6 +216,11 @@ enum Command {
         #[command(subcommand)]
         command: SettingsCommand,
     },
+    /// Bulk import of existing documents from a CSV and their files.
+    Import {
+        #[command(subcommand)]
+        command: ImportCommand,
+    },
     /// Exit 0 if the local server answers /healthz (for container health checks).
     Healthcheck {
         #[arg(long, default_value = "127.0.0.1:8080")]
@@ -244,6 +290,10 @@ async fn run(
         Command::Settings { command } => {
             let core = connect(config).await?;
             return settings_command(&core, command, config_path.as_deref()).await;
+        }
+        Command::Import { command } => {
+            let core = connect(config).await?;
+            return import_command(&core, command).await;
         }
         Command::CheckConfig => {
             config.master_key().context("secret_key")?;
@@ -732,6 +782,58 @@ async fn settings_show(core: &Core, json: bool) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+async fn import_command(core: &Core, command: ImportCommand) -> anyhow::Result<ExitCode> {
+    use pdms_core::import;
+    match command {
+        ImportCommand::Template { doc_type } => {
+            let lookups = import::lookup::Lookups::load(core).await?;
+            let t = lookups.doc_type(&doc_type).map_err(anyhow::Error::msg)?;
+            let bytes = import::template::template(t, &lookups.fields)?;
+            use std::io::Write as _;
+            std::io::stdout().write_all(&bytes)?;
+        }
+        ImportCommand::Check { input, report } => {
+            let bytes = std::fs::read(&input.csv)
+                .with_context(|| format!("reading {}", input.csv.display()))?;
+            let result = match import::read(&bytes) {
+                Ok(rows) => {
+                    let defaults = import::Defaults {
+                        doc_type: input.doc_type,
+                        department: input.department,
+                        owner: input.owner,
+                    };
+                    let files = input
+                        .files
+                        .map_or(import::FileSource::None, import::FileSource::Folder);
+                    import::check(core, &rows, &defaults, &files).await?
+                }
+                Err(problems) => import::CheckResult {
+                    problems,
+                    ..Default::default()
+                },
+            };
+            let forecast = if result.planned.is_empty() {
+                None
+            } else {
+                Some(import::forecast(core, &result.planned, chrono::Utc::now()).await?)
+            };
+            print!(
+                "{}",
+                import::report::summary_text(&result, forecast.as_ref())
+            );
+            if let Some(path) = report {
+                std::fs::write(&path, import::report::problems_csv(&result.problems)?)
+                    .with_context(|| format!("writing {}", path.display()))?;
+                println!("Problems written to {}", path.display());
+            }
+            if result.has_problems() {
+                return Ok(ExitCode::from(1));
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 async fn connect(config: Config) -> anyhow::Result<Core> {

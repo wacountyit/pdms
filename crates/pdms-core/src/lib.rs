@@ -25,6 +25,7 @@ pub mod documents;
 pub mod error;
 pub mod exports;
 pub mod graph;
+pub mod import;
 pub mod integrations;
 pub mod integrity;
 pub mod jobs;

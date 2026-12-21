@@ -56,6 +56,7 @@ One Docker image, one binary, subcommands:
 | `pdms migrate` | Apply migrations as `pdms_owner` |
 | `pdms create-admin` | Create or reset a break-glass local admin, found by username (or email); the email address is optional (D-124) |
 | `pdms create-local-user` | The same for a local account with no role; without an email only while Administration allows it (D-124) |
+| `pdms import template\|check` | Bulk import (D-125): print the CSV template for a document type; check a CSV and its files folder, listing every problem by row and column and the reminders the import would cause. Writes nothing. Importing comes later in the BI build |
 | `pdms verify-audit` | Validate the audit hash chain; non-zero exit on any break |
 | `pdms verify-integrity` | `verify-audit` plus re-hash every stored file against the DB (Phase 4) |
 | `pdms seed-demo` | Load the demo dataset |
@@ -403,6 +404,14 @@ tombstone audit entry (D-032).
 filters on type, department, owner, status, tags (any/all), date ranges, and
 one custom field. It can sort by any of these. Every query is built on the
 authz predicate.
+
+**Bulk import** (`pdms-core::import`, D-125; being built as BI): `reader`
+reads the CSV, `check` turns each row into what `documents::create` would be
+given (looking values up, never creating them) or problems by row and column,
+and `forecast` says which statuses and reminders the documents would get. The
+check runs `documents::validate_new`, the same validation as `create`, and
+checks files as uploads are checked (size, type, and staying inside the files
+folder).
 
 ## 10. Configuration and branding
 

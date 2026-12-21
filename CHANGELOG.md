@@ -29,6 +29,12 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
   role.
 - Administration warns on the Users and Email pages when no active
   administrator has an email address.
+- Bulk import, first part: `pdms import template --type <type>` prints the
+  CSV template for a document type, and `pdms import check --csv <file>
+  --files <folder>` checks a CSV of existing documents and their files
+  without importing anything. It lists every problem by row and column, and
+  the reminders the documents would cause. Importing comes in a later
+  release.
 - Pickers show "Name (username)" for an account without an email address, and
   the user search also matches usernames.
 
