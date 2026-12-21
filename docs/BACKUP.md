@@ -15,7 +15,9 @@ restore is complete with `verify-integrity`.
 | **Secrets** | `secrets/` | `pdms_secret_key` encrypts TOTP enrollments and webhook signing secrets, and signs sessions. **Without it**, break-glass accounts must re-enroll and webhook secrets must be rotated. Also the database passwords. Settings saved in Administration that are secret (the sign-in client secret, the SMTP password, the Microsoft 365 certificate's private key) are stored **in the database, encrypted with this key**: a database backup without `pdms_secret_key` can't use them, so they have to be entered again and a new certificate made and uploaded (SHAREPOINT_SETUP.md C1). `oidc_client_secret`, `smtp_password` and `graph_certificate` may be empty: they are only used when the settings are kept in files |
 | **Configuration** | `config/pdms.toml` and `.env` | Organization name, time zone, the address, and anything set by hand. The settings made in Administration are in the database |
 
-Not needed: the `spool/` directory (uploads in progress), the `clamdb`
+Not needed: the `spool/` directory (uploads in progress), the `import/`
+directory (files waiting for an import on the Import page; add them again if
+needed), the `clamdb`
 volume (virus definitions, downloaded again), container images (rebuilt), and
 the job queue's finished rows (they are inside the database anyway).
 

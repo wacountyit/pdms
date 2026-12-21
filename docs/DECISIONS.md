@@ -1371,7 +1371,7 @@ Amends the rule that every account has an email address
 - Administration warns when no active administrator has an email address,
   because administrator notices then reach nobody by email.
 
-### D-125 Bulk import of existing documents — Accepted (2026-12-21; being built as BI)
+### D-125 Bulk import of existing documents — Accepted (2026-12-21; built 2026-12-21 as BI)
 How a department's existing documents come into PDMS
 ([spec](superpowers/specs/2026-12-21-bulk-import-design.md)).
 
@@ -1385,6 +1385,11 @@ How a department's existing documents come into PDMS
   Both use the same checks and the same `documents::create` as the New
   document page, so an imported document gets the usual IDs, file checks,
   SharePoint filing and audit events.
+- **Who creates the documents:** on the page, the administrator who pressed
+  **Import**, with their own permissions: they need the Create permission in
+  each row's department, and the check flags rows where they don't. Being a
+  global administrator doesn't widen that (D-090). On the server, the
+  system (`cli:import`), with `--by` recorded in the audit log.
 - **Nothing is created while any row has a problem.** A dry run (and the
   page's check) lists every problem by row and column first, and forecasts
   the reminders the import will cause.

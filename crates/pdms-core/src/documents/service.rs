@@ -113,6 +113,8 @@ pub struct Document {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub tags: Vec<TagRef>,
+    /// Its number or name in the system it was imported from (D-125).
+    pub earlier_reference: Option<String>,
 }
 
 /// Descriptive metadata a person edits. Owner, status, access settings, and
@@ -207,7 +209,8 @@ pub(crate) async fn fetch(conn: &mut PgConnection, id: Uuid) -> CoreResult<Optio
                   d.visibility::text AS "visibility!", d.legal_hold, d.retention_policy_id,
                   coalesce(dr.name, tr.name) AS "retention_policy_name?",
                   d.current_version, d.archived_at, d.deleted_at, d.row_version,
-                  c.display_name AS "created_by_name?", d.created_at, d.updated_at
+                  c.display_name AS "created_by_name?", d.created_at, d.updated_at,
+                  d.earlier_reference
              FROM documents d
              JOIN document_types t ON t.id = d.document_type_id
              JOIN departments dep ON dep.id = d.department_id
@@ -262,6 +265,7 @@ pub(crate) async fn fetch(conn: &mut PgConnection, id: Uuid) -> CoreResult<Optio
         created_at: r.created_at,
         updated_at: r.updated_at,
         tags,
+        earlier_reference: r.earlier_reference,
     }))
 }
 

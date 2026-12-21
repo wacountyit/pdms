@@ -943,6 +943,172 @@ connection.
   after its folder already moved, the next mirror run or the nightly sweep
   puts the folder back.
 
+### Importing existing documents
+
+Use this to bring a department's existing documents into PDMS: one row per
+document in a CSV, plus the files (D-125). PDMS checks everything first, and
+creates nothing until every problem is fixed. There are two ways to run it:
+- **Administration → Import documents:** for a global administrator, with no
+  server access needed. Suits a department's import.
+- **`pdms import` on the server:** suits a large import, or one done by
+  county IT.
+
+Both create each document with the same code as the New document page. So
+each document gets its usual audit events, notices and SharePoint folder,
+and its ID is numbered with the year of the import (`ILA-2027-000123`).
+
+**1. Set up first.** The import looks values up and never creates them. The
+document types, departments, owners (active accounts), tags and custom
+fields it names must already exist in Administration.
+
+**2. Prepare the CSV.** Start from the template for the documents' type:
+**Download template** on the Import page, or `pdms import template --type
+<type key>`. It has a column for each detail, including the type's custom
+fields, and a second line, starting with `#`, that describes each column.
+That line is skipped on import, and so is any other line starting with `#`.
+Fill it in with Excel and save it as **CSV UTF-8**.
+
+| Column | Required | What to put in it |
+|---|---|---|
+| `type` | yes¹ | Document type, by key (`ila`) or name |
+| `department` | yes¹ | Department, by code (`HR`) or name |
+| `owner` | yes¹ | An active user, by email address or username |
+| `title` | yes | 1 to 500 characters |
+| `file` | no | The file: on the server, its path inside the files folder; on the Import page, its name. Leave empty for a paper record |
+| `reference` | no | Its number or name in the earlier system. Shown on the document page as **Earlier reference**, and found by search. It also lets a run recognize rows imported before |
+| `description` | no | |
+| `status` | no | `Draft`, `Active` (the default) or `Archived` |
+| `visibility` | no | `department` (the default), `county-wide` or `restricted` |
+| `tags` | no | Existing tag names, separated by `;` |
+| `execution_date`, `effective_date`, `last_review_date`, `next_review_date`, `renewal_date`, `expiration_date` | no | `YYYY-MM-DD`, or `M/D/YYYY` as Excel writes it |
+| `review_interval_months` | no | Overrides the type's review cycle |
+| `field:<key>` | as the field says | A custom field. A select field takes the option's value or label; a multi-select separates them with `;`; a user field takes an email address or username; a yes/no field takes `yes` or `no` |
+
+¹ Or set once for the whole CSV: the defaults on the New import form, or
+`--type`, `--department` and `--owner` on the command line. A row's own value
+wins.
+
+Some rules, and why they exist:
+- **Column names are checked.** They aren't case-sensitive, but an unknown
+  column is a problem. A misspelt column would otherwise lose its data
+  without anyone noticing.
+- **Dates are never guessed.** `03/04/2019` is read as March 4 (US order),
+  and anything other than the two forms above is a problem.
+- **A CSV can have at most 5,000 rows and 10 MB,** so the check stays quick.
+  Split a larger set into several CSVs.
+- **Archived rows** are created Active and then archived straight away,
+  through the usual status change, so the audit log shows both steps.
+  Overdue, Renewal Due and Expired aren't given in the CSV: they follow from
+  the dates.
+
+**3a. On the Import page** (Administration → Documents and records → Import
+documents). It is for global administrators only. Each document is created
+**as you**, so you need the Create permission in each row's department; the
+check says which rows you can't create.
+1. **New import:** choose the CSV and any defaults, then **Upload and
+   check**. The import's own page opens, in the state **Preparing**.
+2. **Add files:** choose many files at once with **Add files**. Each round
+   must fit the upload limit (`[storage] max_upload_bytes`), so add a large
+   set in several rounds.
+   - Files are matched to the `file` column by **name**, ignoring folders
+     and upper or lower case. Two rows naming different files with the same
+     name is a problem: rename one.
+   - Each file is checked and virus-scanned as it is added, as any upload
+     is. A refused file is named in the message; the others are added.
+   - A file with a name already added replaces it. **Remove** takes one out.
+3. **Read the check.** It runs again after every change. It shows:
+   - the problems, by row and column; **Download as CSV** gives them to send
+     back to whoever filled in the sheet;
+   - the files still to add, and files that no row names;
+   - what the documents would set off: how many would be Overdue, Expired or
+     Due for renewal at once, and the reminders the next send would bring,
+     by owner.
+
+   Problems are fixed in the spreadsheet. Cancel this import and start a new
+   one with the corrected CSV; the files are added again.
+4. **Import N documents** is offered once there are no problems and no
+   missing files. It asks you to confirm.
+   - The worker then creates the documents in the background, and the page
+     shows the progress, updating every few seconds. Closing the page
+     doesn't stop the import.
+   - Only one import runs at a time.
+5. **The result** is **Imported**, or **Finished with problems** with the
+   rows that failed and why (for example, a file the virus scanner refused
+   at import). To fix those rows, import a corrected CSV: the rows already
+   imported are skipped.
+6. **Stop, resume, cancel:**
+   - **Stop** halts an import within a minute. The documents created so far
+     stay, and **Resume** carries on from the same row.
+   - An import also stops by itself if something it needs changes while it
+     runs, for example if an owner is disabled or the person who started it
+     is no longer an administrator. The page says why. Fix it, then resume.
+   - **Cancel** (before it starts, or once stopped) deletes the files
+     added. The import stays in the list as a record.
+   - An import left in Preparing for 14 days is cancelled overnight, and
+     its files are deleted.
+
+Until an import finishes, its files are kept on the server in
+`[storage] import_path` (`/var/lib/pdms/import` in Docker, in the
+`pdmsdata` volume). They are deleted when it finishes or is cancelled, and
+the backup leaves them out, as it does uploads in progress.
+
+| Setting (`config/pdms.toml`) | Default | Notes |
+|---|---|---|
+| `[storage] import_path` | `data/import` (`/var/lib/pdms/import` in Docker) | Files added on the Import page, until the import finishes |
+| `[import] max_batch_files` | 2000 | The most files one import can hold |
+| `[import] max_batch_bytes` | 5 GiB | The most bytes of files one import can hold |
+
+**3b. On the server.** Put the CSV and a folder with the files on the
+server. In the CSV, the `file` column gives each file's path inside that
+folder; subfolders are fine. A path that leads outside the folder is a
+problem. Then, from the PDMS folder:
+1. **Dry run.** It reads every row and file, creates nothing, and prints
+   each problem with its row and column. Then it prints a summary and what
+   the documents would set off, as the page's check does. `--report
+   problems.csv` also writes the problems to a file. It exits with code 1
+   if anything would stop the import:
+
+   ```sh
+   docker compose run --rm -v /srv/import:/import:ro app import check --csv /import/docs.csv --files /import/docs
+   ```
+
+   The `-v` option makes the server's `/srv/import` folder visible inside
+   the container, as `/import`, read-only.
+2. **Import.** It checks everything again and stops before creating
+   anything if any row has a problem. Then it creates the documents one at
+   a time, printing progress. `--by` records who ran it in the audit log;
+   the documents themselves show "Created by: System":
+
+   ```sh
+   docker compose run --rm -v /srv/import:/import:ro app import run --csv /import/docs.csv --files /import/docs --by you@example.org
+   ```
+
+   If it stops partway (for example, SharePoint was unreachable), run the
+   same command again: the documents already created are skipped.
+
+**Running an import again is safe.** A row is recognized by its `reference`
+or, if it has none, by its file. So an import run twice, or a CSV with new
+rows added at the end, creates only the rows not imported before; they're
+counted as "imported before" and skipped. A row with neither a reference nor
+a file can't be recognized, and the check warns about it: run again, it
+would be created twice.
+
+**Reminders afterwards.** Imported documents are treated like any other.
+Past dates are allowed. The scheduler's next run (every 15 minutes) marks
+documents **Overdue**, **Renewal Due** or **Expired** from their dates. An
+overdue review repeats its reminder, so an old contract whose review date
+was two years ago gets its owner an "overdue" email at the next send hour.
+The check's forecast counts these by owner before anything is created, so
+the department can correct the dates first, or at least know what's coming.
+One-off reminders more than `[notifications] stale_after_days` (30) days late
+are skipped, as usual.
+
+**In the audit log** (Category Admin), each import shows as `import.started`
+and `import.finished`, with the CSV's SHA-256 hash and the counts. Imports
+made on the page also show when they were created, files added or removed,
+stops, resumes and cancellations. Each document's own events carry the
+import and its row number.
+
 ## 5. Reminders, reviews, and the calendar
 
 ### How dates drive the system
@@ -1318,7 +1484,8 @@ numbers, and investigate.
 ### Background jobs
 
 The `worker` container runs reminders, email, OCR, webhooks, SharePoint
-mirroring and the Entra sync as jobs in the database.
+mirroring, the Entra sync and imports started on the Import page as jobs in
+the database.
 
 - **Health and metrics.** The worker answers `GET /healthz` and `GET /metrics`
   on port 9091 inside the Compose network; the port is not published on the

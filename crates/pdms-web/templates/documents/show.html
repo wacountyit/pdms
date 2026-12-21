@@ -171,6 +171,7 @@
   <dl class="detail-list">
     <div><dt>Primary owner</dt><dd>{{ d.owner_name }}</dd></div>
     <div><dt>Department</dt><dd>{{ d.department_name }}</dd></div>
+    {% if let Some(r) = d.earlier_reference %}<div><dt>Earlier reference</dt><dd>{{ r }} <span class="muted small">(imported)</span></dd></div>{% endif %}
     <div><dt>Who can see it</dt><dd>{{ d.visibility.label() }}</dd></div>
     {% for c in custom %}<div><dt>{{ c.label }}</dt><dd>{{ c.value }}{% if !c.note.is_empty() %} <span class="muted small">({{ c.note }})</span>{% endif %}</dd></div>{% endfor %}
     <div><dt>Review cycle</dt><dd>{{ review_interval }}</dd></div>

@@ -15,8 +15,7 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
 - Nothing to do. Existing accounts keep their email addresses.
 - Migration `0018` adds two columns to documents for the bulk import; run
   `pdms migrate` as usual (`./install.sh` does).
-- Migration `0019` adds the tables for imports started on the coming Import
-  page. Their files wait in a new folder, `storage.import_path` (default
+- Migration `0019` adds the tables for imports started on the Import page. Their files wait in a new folder, `storage.import_path` (default
   `data/import`; `/var/lib/pdms/import` in the Docker image), until the import
   finishes. Like the spool, the backup leaves it out. The new `[import]`
   settings limit an import to 2,000 files and 5 GB by default
@@ -47,8 +46,9 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
   - `pdms import run` imports them, creating nothing if any row has a
     problem. Running it again skips the rows already imported.
 
-  Imported documents keep their number from the earlier system ("earlier
-  reference"), which search finds.
+  Imported documents keep their number from the earlier system. The document
+  page shows it as **Earlier reference**, and search finds it. The admin
+  guide's new section "Importing existing documents" covers both ways in.
 - **Administration → Import documents**, for global administrators: upload
   the CSV, add the files it names in rounds with a multi-file picker, and see
   the check (problems by row and column, files still missing, the reminders

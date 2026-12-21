@@ -229,6 +229,21 @@ async fn an_import_from_the_csv_to_the_finished_page() {
         .await
         .unwrap();
     assert_eq!(n, 2);
+
+    // The document page shows the earlier system's reference.
+    let lease: Uuid = sqlx::query_scalar("SELECT id FROM documents WHERE title = 'Lease'")
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    let doc = a.get(&format!("/documents/{lease}")).await;
+    assert_eq!(doc.status, StatusCode::OK);
+    assert!(
+        doc.body.contains(
+            "<dt>Earlier reference</dt><dd>R1 <span class=\"muted small\">(imported)</span>"
+        ),
+        "{}",
+        doc.body
+    );
     let actions = actions(&app.core).await;
     for a in [
         "import.batch_created",
@@ -301,4 +316,24 @@ async fn problems_are_listed_and_downloaded_and_the_template_too() {
     let page = a.get(&format!("/admin/import/{id}")).await;
     assert!(page.body.contains("Import cancelled"));
     assert!(page.body.contains(">Cancelled<"));
+}
+
+#[tokio::test]
+async fn a_document_not_imported_shows_no_earlier_reference() {
+    let app = app().await;
+    let dept = ops(&app.core).await;
+    let mut a = admin(&app, dept).await;
+    let id = new_import(&mut a, "title,reference\nOld lease,R9\nNew lease,\n").await;
+    let csrf = a.get(&format!("/admin/import/{id}")).await.csrf();
+    a.post(&format!("/admin/import/{id}/start"), &[("_csrf", &csrf)])
+        .await;
+    batch::run_batch(&app.core, id, false).await.unwrap();
+    // The row without a reference gets no earlier reference either.
+    let new: Uuid = sqlx::query_scalar("SELECT id FROM documents WHERE title = 'New lease'")
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    let doc = a.get(&format!("/documents/{new}")).await;
+    assert_eq!(doc.status, StatusCode::OK);
+    assert!(!doc.body.contains("Earlier reference"));
 }

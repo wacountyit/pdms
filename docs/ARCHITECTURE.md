@@ -405,7 +405,7 @@ filters on type, department, owner, status, tags (any/all), date ranges, and
 one custom field. It can sort by any of these. Every query is built on the
 authz predicate.
 
-**Bulk import** (`pdms-core::import`, D-125; being built as BI): `reader`
+**Bulk import** (`pdms-core::import`, D-125): `reader`
 reads the CSV, `check` turns each row into what `documents::create` would be
 given (looking values up, never creating them) or problems by row and column,
 and `forecast` says which statuses and reminders the documents would get. The
@@ -523,6 +523,8 @@ run).
 | 9 (`0014_sharepoint_access`, P4) | sharepoint_folder_access (read access PDMS granted, per department and person, with the Graph permission ID), sharepoint_foreign_grants (other access found on department folders), sharepoint_unexpected_items (files PDMS does not track, with dismissals), `sharepoint_files.changed_by`, `changed_at` |
 | 10 (`0015_settings`, S1) | app_secrets (encrypted secret settings), graph_certificates (the "PDMS Service" certificates made in PDMS: thumbprints, expiry, `pending` / `active` / `retired`), settings_version (bumped by every settings change) |
 | 11 (`0016_entra_group_scope`, GS) | `users.departed_from_group`: set when the Entra sync departs someone for leaving the PDMS group, so it reactivates only those people once they are back in it (D-117); any other status change clears it |
+| 12 (`0017_users_email_optional`, FA) | `users.email` may be null; `users_sign_in_name` requires an email address or a username (D-124) |
+| 13 (`0018_documents_import_ref`, `0019_import_batches`, BI) | 0018: `documents.import_ref` (the import key: the row's reference, or `file:` and its path; unique among live documents) and `documents.earlier_reference` (shown and searchable; `refresh_document_search` includes it). 0019: import_batches (the CSV, defaults, state, progress and failed rows of an import started on the Import page; one `importing` at a time), import_batch_files (the files added, by name) (D-125) |
 
 ## 13. Phase 0 deliverables and tests (done)
 

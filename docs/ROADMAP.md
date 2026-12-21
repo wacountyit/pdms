@@ -232,6 +232,25 @@ Last updated 2026-12-21.
   It adds migration `0017` and decision D-124. With FA, `cargo test
   --workspace` gives 637 passed, 0 failed, and 5 ignored. Upgrading is `git
   pull && ./install.sh` as usual; nothing changes until someone uses it.
+- **BI, bulk import of existing documents** (sub-project 4, 2026-12-21, by
+  AbyssalOath with Claude, built directly on `main` in five phases;
+  [spec](superpowers/specs/2026-12-21-bulk-import-design.md), D-125):
+  - a CSV of document details plus the files, checked first: every problem
+    by row and column, and the reminders the documents would set off.
+    Nothing is created while any row has a problem;
+  - `pdms import template|check|run` on the server, reading a folder;
+  - **Administration → Import documents** for global administrators: files
+    added in rounds and matched by name, the check after every change, and
+    the import run in the background by the worker, with progress, Stop,
+    Resume and Cancel;
+  - documents are created by the same code as the New document page; running
+    again skips rows imported before; the earlier system's number is kept,
+    shown as **Earlier reference** and searchable.
+
+  It adds migrations `0018` and `0019`. With BI, `cargo test --workspace`
+  gives 677 passed, 0 failed, and 5 ignored. Upgrading is `git pull &&
+  ./install.sh` as usual. How to use it: [ADMIN_GUIDE, "Importing existing
+  documents"](ADMIN_GUIDE.md#importing-existing-documents).
 - **Upgrading after S1:** `git pull && ./install.sh` as usual. It offers to
   move the sign-in, email, SharePoint, OCR and virus-scanning settings into
   Administration (back up first: they then live in the database, encrypted
@@ -266,8 +285,7 @@ only place that shows work in flight.
 | Work | Who | State | Where I stopped | Updated |
 |---|---|---|---|---|
 | §0.5 item 1: SharePoint live test, continued | WACountyIT | Paused since 2026-10-27, after the upgrade and Test with the full-control check. The owner, 2026-12-17: it resumes first, by whoever has access to the test server | Next: B6 to B9 in SHAREPOINT_SETUP.md, then §1.2 | 2026-12-17 |
-| §0.5 item 3: Sub-project 4, bulk import | AbyssalOath, with Claude | Spec: **Done** (approved 2026-12-21; D-125). Plan: **Done** (2026-12-21; five phases). Build: phases 1 to 4 of 5 **Done** (2026-12-21): `pdms import template`, `check` and `run` (migration `0018`); importing from the command line works, and running again skips what was imported. Import batches, their staged files and the `import.batch` worker job (migration `0019`). Administration → Import documents, for global administrators | Next: build phase 5, "Earlier reference" on the document page, then the ADMIN_GUIDE and the rest of the docs | 2026-12-21 |
-| §0.5 item 4: DV, viewing documents in the browser | wc-sstevens (the owner, with Claude) | Spec: **Done** (phase 1 approved 2026-10-30; phase 2 waits, §0.7). Plan: **Done** (2026-10-30). Build: **Done** (2026-10-30): Tasks 1 to 4, each reviewed, then a whole-build review; SharePoint files are now refused while paused, and checked in full before they are shown. Browser check (plan Task 5): **Not started**, the owner's | Next: the owner's browser check on a county PC (plan Task 5), including one PDF and one JPEG on an iPhone or iPad. When it passes, DV phase 1 moves to §0.1. Phase 2 waits for the owner (§0.7) | 2026-10-30 |
+| §0.5 item 3: DV, viewing documents in the browser | wc-sstevens (the owner, with Claude) | Spec: **Done** (phase 1 approved 2026-10-30; phase 2 waits, §0.7). Plan: **Done** (2026-10-30). Build: **Done** (2026-10-30): Tasks 1 to 4, each reviewed, then a whole-build review; SharePoint files are now refused while paused, and checked in full before they are shown. Browser check (plan Task 5): **Not started**, the owner's | Next: the owner's browser check on a county PC (plan Task 5), including one PDF and one JPEG on an iPhone or iPad. When it passes, DV phase 1 moves to §0.1. Phase 2 waits for the owner (§0.7) | 2026-10-30 |
 
 §0.5 lists what can start next.
 
@@ -307,7 +325,7 @@ taken up.
 | 1 | **SharePoint document storage** | SharePoint store on P2's Graph client (app-only, `Sites.Selected`); folder layout and metadata columns; downloads streamed through PDMS; County-wide visibility; folder-level access; detecting and resolving changes made directly in SharePoint | **Built; live test under way** (P1, P3 and P4 done; P4 finished 2026-10-23: migration `0014`, D-104 to D-110). On 2026-10-26 the test server connected to a real SharePoint test site: **Test** passes and the first document upload landed in SharePoint. The four setup-flow fixes it found are done (§0.1). Still to do: the rest of §1.2 ([SHAREPOINT_SETUP.md](SHAREPOINT_SETUP.md), "Rollout on the test server") | [spec](superpowers/specs/2026-10-14-sharepoint-storage-entra-sync-design.md), [plan index](superpowers/plans/2026-10-14-pdms-sharepoint-entra-index.md) |
 | 2 | **Entra user sync** | Nightly and on-demand `/users/delta` sync; Department-field mapping list; deactivate departed staff; SSO by Entra object ID only; guests excluded; certificate app-only Graph client (D-096) | **Done** (2026-10-21; plan P2, [PR #1](https://github.com/wacountyit/pdms/pull/1)). SharePoint folder access built with P4 (D-104) | [P2 plan](superpowers/plans/2026-10-14-p2-graph-client-entra-sync.md) |
 | 3 | **Small changes** | Rename the ILA type; admin-curated tags (free-form off); remove the Outlook calendar sync (code, config, installer step, docs) | **Done** (2026-10-22, built inside R2, [PR #4](https://github.com/wacountyit/pdms/pull/4); migration `0011`). The OCR status moved to a "Text extraction (OCR)" admin page | D-087, D-088; [R2 plan](superpowers/plans/2026-10-22-ui-redesign-r2.md) part 4 |
-| 4 | **Bulk import** | CSV of document details plus the files, with a dry run, into the SharePoint layout (see §5 "Next" item 1): `pdms import` on the server, and an Import page in Administration for global administrators | **Designed:** spec approved 2026-12-21 (D-125). Depends on 1 | [spec](superpowers/specs/2026-12-21-bulk-import-design.md) |
+| 4 | **Bulk import** | CSV of document details plus the files, with a dry run, into the SharePoint layout (see §5 "Next" item 1): `pdms import` on the server, and an Import page in Administration for global administrators | **Done** (2026-12-21; migrations `0018` and `0019`, D-125). Guide: [ADMIN_GUIDE](ADMIN_GUIDE.md#importing-existing-documents), "Importing existing documents" | [spec](superpowers/specs/2026-12-21-bulk-import-design.md) |
 | 5a | **UI redesign R1** | New app shell and visual style on every page; redesigned sign-in, dashboard, documents list, document page, county overview; branding admin page; username sign-in for local accounts | **Done** (2026-10-21). The owner moved R1 ahead of 1–3 so there is a shell to show leadership (D-092 to D-095) | [spec](superpowers/specs/2026-10-15-ui-redesign-r1-design.md), [plan](superpowers/plans/2026-10-15-ui-redesign-r1.md) |
 | 5b | **UI redesign R2** | Page-by-page redesign of the remaining screens (admin, calendar, appointments, records requests, notifications, audit log, account, report detail), plus the document forms and sections, dark mode (the default, with a per-person switch), an activity feed and a browser-tab icon | **Done** (2026-10-22; [PR #4](https://github.com/wacountyit/pdms/pull/4); D-097 to D-101; migrations `0011` and `0012`) | [R2 brief](superpowers/specs/2026-10-21-ui-redesign-r2-brief.md), [R2 spec](superpowers/specs/2026-10-22-ui-redesign-r2-design.md), [R2 plan](superpowers/plans/2026-10-22-ui-redesign-r2.md) |
 | S1 | **Settings in Administration** | Set up, change, test and check Microsoft sign-in, email, the Microsoft 365 connection (with the Graph certificate made in PDMS), SharePoint storage, the Entra ID user sync, OCR and virus scanning on admin pages instead of `./install.sh --configure`; the installer is for the first installation | **Done** (2026-10-23; migration `0015`, D-111 to D-116) | [spec](superpowers/specs/2026-10-23-admin-settings-design.md), [plan](superpowers/plans/2026-10-23-admin-settings.md) |
@@ -373,10 +391,7 @@ met, unless the owner says otherwise. Claim it (§0.1a) before you start.
 2. **Security fixes.** The owner holds the findings and hands them out one
    area at a time, starting with the areas H0 touches (dependencies and
    background jobs). High and Medium items must be fixed before go-live (§3).
-3. **Sub-project 4, bulk import.** The
-   [spec](superpowers/specs/2026-12-21-bulk-import-design.md) was approved
-   on 2026-12-21 (D-125). Claimed (§0.1a).
-4. **Viewing documents in the browser** (DV in §0.3). Phase 1 is built
+3. **Viewing documents in the browser** (DV in §0.3). Phase 1 is built
    ([plan](superpowers/plans/2026-10-30-document-viewing.md)). Next is the
    browser check on a county PC (plan Task 5, §0.1a), the owner's. Phase 2
    is decided after the pilot (D-119).
@@ -516,7 +531,7 @@ agreements and contracts plus one appointed board, for 4–6 weeks.
 
 | Before | During | Exit criteria |
 |---|---|---|
-| Import that department's current documents (see "Bulk import" below; a few dozen can be entered by hand) and set real dates and owners. Short training (30 minutes) for the department and legal counsel's office. | Weekly 15-minute check-in: problems, confusing screens, missing fields. Watch the reminder emails: right people, right time, not too many. | No open Blockers or Majors; reminders and approvals ran on real documents; a backup restore drill passed on production-like data; users would rather use it than the old way. |
+| Import that department's current documents ([ADMIN_GUIDE, "Importing existing documents"](ADMIN_GUIDE.md#importing-existing-documents): the Import page or `pdms import`; a few dozen can be entered by hand) and set real dates and owners. Short training (30 minutes) for the department and legal counsel's office. | Weekly 15-minute check-in: problems, confusing screens, missing fields. Watch the reminder emails: right people, right time, not too many. | No open Blockers or Majors; reminders and approvals ran on real documents; a backup restore drill passed on production-like data; users would rather use it than the old way. |
 
 ---
 
@@ -560,7 +575,6 @@ Things that work but are limited, or were deliberately left for later:
 
 | Area | Gap | Why it matters | Effort |
 |---|---|---|---|
-| Migration | **No bulk import tool.** Documents are created one at a time (or via the API without files). | Go-live with hundreds of existing documents needs it. Planned as sub-project 4 (§0.3). | L |
 | Identity | With the Entra ID sync on (off by default), departed staff are marked departed at the next nightly sync, but the sync never reactivates anyone (except, with a group set, the people it departed for leaving the group, once they are back in it: D-117) and holds back a mass departure for an administrator to check. With it off, department/role changes apply at the next sign-in and offboarding is manual (sub-project 2, D-086, D-096, D-117). | Turn the sync on after setting up the app registration (Administrator guide). | S |
 | Appointments | Reminder rules per position exist in the engine but have no screen (organization defaults are editable). | Boards with unusual timing need the admin to edit defaults. | S |
 | API | Read-mostly: no file upload, edits, workflow, or appointment changes through the API. | Integrations that write back (e.g. a records platform) need more. | M |
@@ -584,7 +598,7 @@ Ordered by likely value; adjust after the pilot. Where these overlap the sub-pro
 
 ### Next (after testing feedback)
 
-1. **Bulk import.** A CSV of document details plus a folder of files, with a dry run that reports problems before anything is created, and an audit entry per document. Essential for go-live. **Now sub-project 4 (§0.3).**
+1. ~~**Bulk import.** A CSV of document details plus a folder of files, with a dry run that reports problems before anything is created, and an audit entry per document. Essential for go-live.~~ **Built as sub-project 4 (§0.3), done 2026-12-21.**
 2. **Fixes and polish from testing.** This always comes first once testing starts.
 3. ~~**Entra lifecycle sync** through Microsoft Graph: nightly group-membership sync and automatic deactivation of disabled Entra accounts.~~ **Replaced by sub-project 2 (§0.3), done**: sync from the Department field, not groups (D-086, D-096).
 4. **Position reminder rules screen**, and per-user notification preferences (daily digest instead of individual emails).
