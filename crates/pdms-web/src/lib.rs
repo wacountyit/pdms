@@ -138,6 +138,7 @@ pub fn router(state: AppState) -> Router {
         .route("/microsoft-365/test", post(microsoft365::test))
         .route("/sign-in", get(sign_in::page).post(sign_in::save))
         .route("/sign-in/test", post(sign_in::test))
+        .route("/sign-in/local-accounts", post(sign_in::save_local))
         .route(
             "/email",
             get(system_settings::email_page).post(system_settings::email_save),

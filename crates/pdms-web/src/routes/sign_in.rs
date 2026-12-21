@@ -2,7 +2,8 @@
 // Copyright (C) 2026 PDMS contributors
 //! Administration → Microsoft 365 → Sign-in: Microsoft sign-in for staff
 //! (S1, D-115). Saving rebuilds the sign-in provider at once, without a
-//! restart.
+//! restart. Also the "Local accounts" switch that allows special-use accounts
+//! without an email address (D-124).
 
 use askama::Template;
 use axum::extract::State;
@@ -10,6 +11,7 @@ use axum::response::{Html, IntoResponse, Response};
 use axum_extra::extract::Form;
 use pdms_authz::Capability;
 use pdms_core::auth::oidc_setup::{self, SignInForm, SignInTest};
+use pdms_core::settings;
 use serde::Deserialize;
 
 use crate::error::AppResult;
@@ -18,6 +20,7 @@ use crate::state::AppState;
 use crate::views::{FlashMsg, Layout, done};
 
 const PATH: &str = "/admin/sign-in";
+const ALLOW_NO_EMAIL: &str = "auth.local.allow_no_email";
 
 #[derive(Template)]
 #[template(path = "admin/sign_in.html")]
@@ -42,6 +45,8 @@ struct SignInPage {
     secret_locked: bool,
     display_locked: bool,
     provision_locked: bool,
+    allow_no_email: bool,
+    allow_no_email_locked: bool,
     test: Option<SignInTest>,
 }
 
@@ -127,6 +132,8 @@ async fn render(
         secret_locked: file.locked.contains("auth.oidc.client_secret"),
         display_locked: file.locked.contains("auth.oidc.display_name"),
         provision_locked: file.locked.contains("auth.oidc.auto_provision"),
+        allow_no_email: config.auth.local.allow_no_email,
+        allow_no_email_locked: file.locked.contains(ALLOW_NO_EMAIL),
         test,
     };
     Ok(Html(page.render()?))
@@ -175,4 +182,35 @@ pub async fn test(
     Ok(render(&state, &user, FlashMsg(None), Some((form, t)))
         .await?
         .into_response())
+}
+
+#[derive(Deserialize)]
+pub struct LocalFields {
+    allow_no_email: Option<String>,
+}
+
+/// The "Local accounts" switch: allow special-use accounts without an email
+/// address (D-124). Audited like every setting change.
+pub async fn save_local(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Form(f): Form<LocalFields>,
+) -> AppResult<Response> {
+    user.require(&state, Capability::ManageSettings, PATH)
+        .await?;
+    let on = f.allow_no_email.as_deref() == Some("true");
+    let Some(change) =
+        settings::unless_locked(&state.core, ALLOW_NO_EMAIL, serde_json::Value::Bool(on))
+    else {
+        return done(
+            &state,
+            PATH,
+            Err::<(), _>(pdms_core::CoreError::Conflict(
+                "This is set in the configuration file, so it can't be changed here.".into(),
+            )),
+            "",
+        );
+    };
+    let r = settings::save(&state.core, &user.ctx, vec![change]).await;
+    done(&state, PATH, r, "Saved.")
 }

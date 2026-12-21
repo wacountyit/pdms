@@ -208,8 +208,8 @@ Set or clear it:
 - **Admin page:** Administration → Users → the user. Only accounts with local
   sign-in can have one. Removing an account's local sign-in also clears its
   username.
-- **CLI:** `pdms create-admin --email <email> --name <name> --username <name>`
-  for a new account, or `pdms set-username --email <email> --username <name>`
+- **CLI:** `pdms create-admin --name <name> --username <name>` for a new
+  account, or `pdms set-username --email <email> --username <name>`
   for an existing one. In Docker, run them like the other commands:
   `docker compose run --rm app set-username --email <email> --username <name>`.
 - **Installer:** `install.sh` asks "Administrator username" (default
@@ -221,6 +221,48 @@ A failed sign-in always shows one generic message, so it never reveals whether
 an account exists: "Username or password is incorrect.", or "Username,
 password, or authenticator code is incorrect." when authenticator codes are
 required. Setting a username is audited as `user.username_set`.
+
+### Accounts without an email address
+
+The break-glass administrator may have no email address (see above). Other
+accounts need one, unless you allow otherwise, because an address is how
+mail reaches a person and how they show up in pickers (D-124).
+
+**Allow accounts without an email address** (Administration → Microsoft 365
+→ Sign-in → Local accounts; `[auth.local] allow_no_email`) is **off by
+default**. Turn it on only for a special use, such as a shared kiosk account
+or a second break-glass account that isn't an administrator. While it is on:
+
+- `pdms create-local-user --name <name> --username <name>` makes a local
+  account with no role and no email address. Like `create-admin`, it prints
+  the authenticator secret once, and running it again resets the password and
+  code (it leaves the account's roles alone). It accepts `--email` too, and
+  then needs no setting. Passwords and authenticator codes are only ever set
+  on the server, never on an admin page.
+- On Administration → Users → the user, the **Email** field may be cleared
+  for an account that has local sign-in and a username.
+
+The **New user** form always needs an email address: those accounts are for
+people who sign in with Microsoft.
+
+An account without an email address:
+
+- signs in with its username, and can't lose it: PDMS refuses to clear the
+  username or remove the local sign-in until the account has an address
+  again;
+- gets notices only in PDMS. Its email deliveries show in the delivery log as
+  skipped, "no email address", and are never retried;
+- can't be mentioned in comments (mentions use the email address);
+- shows as "Name (username)" in pickers, and "No email address" in the users
+  list.
+
+Turning the setting off changes no existing account. An account that already
+has no email can still be edited and reset; only new ones are stopped.
+
+When no active administrator has an email address, the Users and Email pages
+say so: administrator notices (a broken audit log, a failed SharePoint or
+Entra sync) then reach nobody by email. Keep at least one administrator who
+signs in with Microsoft and has an address.
 
 ## 3. Users, departments, and access
 
@@ -961,7 +1003,9 @@ about it. That delivery is recorded as skipped.
 - If the system was down, it sends the most recent reminder that was due, not
   a burst of old ones.
 - **Administration → Delivery log** shows every delivery, its attempts, and
-  any errors. Failed emails are retried automatically, up to 6 times.
+  any errors. Failed emails are retried automatically, up to 6 times. Email
+  to an account without an address is skipped ("no email address") and never
+  retried; the person still sees the notice in PDMS.
 
 ### Email setup
 

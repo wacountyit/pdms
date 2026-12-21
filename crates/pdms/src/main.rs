@@ -92,6 +92,29 @@ enum Command {
         #[arg(long, value_name = "VAR")]
         password_env: Option<String>,
     },
+    /// Create or reset a local account that is not an administrator, for
+    /// special use. Like create-admin, but gives no role; a reset leaves its
+    /// roles as they are. Without --email only while Administration allows
+    /// accounts without an email address.
+    #[command(group(
+        clap::ArgGroup::new("sign_in_name")
+            .args(["email", "username"])
+            .required(true)
+            .multiple(true)
+    ))]
+    CreateLocalUser {
+        /// Email address (optional while the setting allows it).
+        #[arg(long)]
+        email: Option<String>,
+        #[arg(long)]
+        name: String,
+        /// Plain username to sign in with.
+        #[arg(long)]
+        username: Option<String>,
+        /// Read the password from this environment variable instead of prompting.
+        #[arg(long, value_name = "VAR")]
+        password_env: Option<String>,
+    },
     /// Set the sign-in username of a local (break-glass) account.
     SetUsername {
         #[arg(long)]
@@ -295,6 +318,25 @@ async fn run(
                 password_env.as_deref(),
             )
             .await?;
+        }
+        Command::CreateLocalUser {
+            email,
+            name,
+            username,
+            password_env,
+        } => {
+            let core = connect(config).await?;
+            let ctx = Ctx::system("cli:create-local-user");
+            let password = read_password(password_env.as_deref())?;
+            let account = directory::LocalAccount {
+                name: &name,
+                email: email.as_deref(),
+                username: username.as_deref(),
+                password: &password,
+                admin: false,
+            };
+            let done = directory::provision_local_account(&core, &ctx, account).await?;
+            print_local_account(&core, &done, "Local account")?;
         }
         Command::SetUsername { email, username } => {
             let core = connect(config).await?;

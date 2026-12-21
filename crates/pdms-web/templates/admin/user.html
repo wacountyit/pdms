@@ -81,7 +81,8 @@
   <form method="post" action="/admin/users/{{ u.user.id }}" class="stack">
     <input type="hidden" name="_csrf" value="{{ l.csrf }}">
     <label for="dn">Display name</label><input id="dn" name="display_name" value="{{ u.user.display_name }}" required maxlength="200">
-    <label for="em">Email</label><input id="em" name="email" type="email" value="{% if let Some(e) = u.user.email %}{{ e }}{% endif %}" required maxlength="320">
+    <label for="em">Email</label><input id="em" name="email" type="email" value="{% if let Some(e) = u.user.email %}{{ e }}{% endif %}"{% if !email_optional %} required{% endif %} maxlength="320"{% if email_optional %} aria-describedby="em-help"{% endif %}>
+    {% if email_optional %}<p id="em-help" class="help">{% if u.user.email.is_none() %}This account has no email address: it signs in with its username and gets notices only in PDMS.{% else %}Optional for this account, because accounts without an email address are allowed (Administration → Microsoft 365 → Sign-in). Without one it signs in with its username and gets notices only in PDMS.{% endif %}</p>{% endif %}
     <button type="submit">Save profile</button>
   </form>
 </section>
@@ -104,19 +105,19 @@
 {% if u.user.has_local_login %}
 <section class="panel" aria-labelledby="local-h">
   <h2 id="local-h">Emergency sign-in</h2>
-  <p class="help">This user has break-glass local credentials. Reset them with <code>pdms create-admin</code> on the server.</p>
+  <p class="help">This user has break-glass local credentials. Reset them on the server with <code>pdms create-admin</code>, or <code>pdms create-local-user</code> for an account that isn't an administrator.</p>
   <form method="post" action="/admin/users/{{ u.user.id }}/username" class="stack">
     <input type="hidden" name="_csrf" value="{{ l.csrf }}">
     <label for="username">Username</label>
-    <input id="username" name="username" type="text" value="{% if let Some(n) = u.user.username %}{{ n }}{% endif %}" pattern="[A-Za-z0-9._\-]{2,64}" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="username-help">
-    <p id="username-help" class="help">Used with the password on the sign-in page. Leave blank to sign in with the email address only.</p>
+    <input id="username" name="username" type="text" value="{% if let Some(n) = u.user.username %}{{ n }}{% endif %}" pattern="[A-Za-z0-9._\-]{2,64}" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="username-help"{% if u.user.email.is_none() %} required{% endif %}>
+    <p id="username-help" class="help">{% if u.user.email.is_none() %}Used with the password on the sign-in page. Required: this account has no email address, so its username is the only way to sign in.{% else %}Used with the password on the sign-in page. Leave blank to sign in with the email address only.{% endif %}</p>
     <button type="submit">Save</button>
   </form>
   <h3>Remove</h3>
-  <p class="help">Removing the local credentials leaves single sign-on as the only way in.</p>
+  <p class="help">{% if u.user.email.is_none() %}This account has no email address, so its local sign-in can't be removed until it has one.{% else %}Removing the local credentials leaves single sign-on as the only way in.{% endif %}</p>
   <form method="post" action="/admin/users/{{ u.user.id }}/local-credentials/remove">
     <input type="hidden" name="_csrf" value="{{ l.csrf }}">
-    <button type="submit" class="danger">Remove local credentials</button>
+    <button type="submit" class="danger"{% if u.user.email.is_none() %} disabled{% endif %}>Remove local credentials</button>
   </form>
 </section>
 {% endif %}

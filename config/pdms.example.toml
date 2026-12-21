@@ -35,6 +35,9 @@ enabled = true
 require_totp = true
 max_failed_attempts = 5
 lockout_minutes = 15
+# Allow special-use accounts without an email address (D-124). Usually set on
+# Administration -> Microsoft 365 -> Sign-in; a value here wins and locks it.
+# allow_no_email = false
 
 [auth.oidc]
 enabled = false

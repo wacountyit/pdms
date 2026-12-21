@@ -16,6 +16,10 @@ use crate::context::Ctx;
 use crate::error::{CoreError, CoreResult};
 use crate::model::UserStatus;
 
+/// Refused: `create-local-user` without an email while the setting is off.
+pub const NO_EMAIL_OFF: &str = "Accounts without an email address are off \
+     (Administration → Microsoft 365 → Sign-in → Local accounts). Give --email, or turn that on.";
+
 /// What `pdms create-admin` or `pdms create-local-user` was asked to set up.
 #[derive(Clone, Copy, Debug)]
 pub struct LocalAccount<'a> {
@@ -99,6 +103,13 @@ pub async fn provision_local_account(
         ));
     }
     let existing = by_username.or(by_email);
+    // A new account without an email address: always for the break-glass
+    // administrator, otherwise only while the setting allows it. Resetting
+    // an account that already has none makes no new one.
+    if existing.is_none() && email.is_none() && !a.admin && !core.config().auth.local.allow_no_email
+    {
+        return Err(CoreError::validation(NO_EMAIL_OFF));
+    }
     // Validates the username and checks it is free for this account.
     let username = match username {
         Some(u) => super::check_username(&core.db, u, existing).await?,

@@ -89,6 +89,7 @@ pub const SETTINGS: &[SettingDef] = &[
     def("auth.oidc.client_secret", Kind::Secret, Area::SignIn),
     def("auth.oidc.display_name", Kind::Text, Area::SignIn),
     def("auth.oidc.auto_provision", Kind::Bool, Area::SignIn),
+    def("auth.local.allow_no_email", Kind::Bool, Area::SignIn),
     def(
         "email.transport",
         Kind::Choice(&["smtp", "disabled"]),

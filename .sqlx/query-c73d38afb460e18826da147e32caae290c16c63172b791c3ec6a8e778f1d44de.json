@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"admins!\",\n                  count(*) FILTER (WHERE u.email IS NOT NULL) AS \"with_email!\"\n             FROM (SELECT DISTINCT a.user_id\n                     FROM role_assignments a JOIN roles r ON r.id = a.role_id\n                    WHERE r.key = 'admin' AND a.department_id IS NULL) admins\n             JOIN users u ON u.id = admins.user_id\n            WHERE u.status = 'active'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "admins!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "with_email!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "c73d38afb460e18826da147e32caae290c16c63172b791c3ec6a8e778f1d44de"
+}

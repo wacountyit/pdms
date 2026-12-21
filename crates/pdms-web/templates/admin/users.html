@@ -9,6 +9,7 @@
 </header>
 {% endblock %}
 {% block content %}
+{% include "partials/no_admin_email.html" %}
 <section class="panel" aria-labelledby="users-h">
   <div class="panel-head">
     <h2 id="users-h">{{ users.len() }} user{% if users.len() != 1 %}s{% endif %}{% if !q.is_empty() %} matching “{{ q }}”{% endif %}</h2>

@@ -1,0 +1,2 @@
+{# Shown when no active administrator has an email address (D-124). Expects `no_admin_email: bool`. #}
+{% if no_admin_email %}<p class="flash flash-info" role="status">No active administrator has an email address, so administrator notices (such as a broken audit log or a failed SharePoint or Entra sync) are shown only in PDMS. Add an email address to an administrator account.</p>{% endif %}

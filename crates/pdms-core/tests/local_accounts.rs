@@ -27,8 +27,14 @@ const PW2: &str = "another long enough password";
 /// A core whose local sign-in does not require an authenticator code, so the
 /// tests can sign in with the password alone.
 async fn core_no_totp() -> (Core, TestDb) {
+    core_with(false).await
+}
+
+/// The same, with "Allow accounts without an email address" on or off.
+async fn core_with(allow_no_email: bool) -> (Core, TestDb) {
     let db = pdms_testkit::test_db().await;
     let mut config = Config::default();
+    config.auth.local.allow_no_email = allow_no_email;
     config.secret_key = Secret::new(common::MASTER_KEY);
     config.auth.local.require_totp = false;
     let dir = std::env::temp_dir().join(format!("pdms-test-{}", Uuid::new_v4()));
@@ -234,7 +240,8 @@ async fn bad_requests_are_refused_before_anything_changes() {
 
 #[tokio::test]
 async fn without_the_admin_flag_roles_are_left_alone() {
-    let (core, _db) = core_no_totp().await;
+    // Without an email, so the setting must be on.
+    let (core, _db) = core_with(true).await;
     let done = directory::provision_local_account(
         &core,
         &system(),
@@ -253,4 +260,76 @@ async fn without_the_admin_flag_roles_are_left_alone() {
             .roles
             .is_empty()
     );
+}
+
+fn local_user<'a>(email: Option<&'a str>, username: Option<&'a str>) -> LocalAccount<'a> {
+    LocalAccount {
+        admin: false,
+        ..account(email, username, PW)
+    }
+}
+
+#[tokio::test]
+async fn create_local_user_needs_the_setting_to_leave_out_the_email() {
+    let (core, _db) = core_with(false).await;
+    match directory::provision_local_account(&core, &system(), local_user(None, Some("kiosk")))
+        .await
+    {
+        Err(CoreError::Validation(m)) => assert_eq!(m, directory::NO_EMAIL_OFF),
+        other => panic!("expected a validation error, got {other:?}"),
+    }
+    assert!(audit_actions(&core).await.is_empty());
+
+    // With an email it works whatever the setting, and gives no role.
+    let done = directory::provision_local_account(
+        &core,
+        &system(),
+        local_user(Some("kiosk@example.org"), Some("kiosk")),
+    )
+    .await
+    .unwrap();
+    assert!(!is_global_admin(&core, done.user_id).await);
+
+    // The break-glass administrator never needs the setting.
+    directory::provision_local_account(&core, &system(), account(None, Some("keyholder"), PW))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn with_the_setting_on_a_local_user_can_have_no_email() {
+    let (core, _db) = core_with(true).await;
+    let done =
+        directory::provision_local_account(&core, &system(), local_user(None, Some("kiosk")))
+            .await
+            .unwrap();
+    assert_eq!(done.email, None);
+    assert!(!is_global_admin(&core, done.user_id).await);
+    login(&core, "kiosk", PW, "", &ClientInfo::default())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn resetting_an_account_that_has_no_email_needs_no_setting() {
+    let (core, _db) = core_with(false).await;
+    // Made while the break-glass rule allowed it, then reset as a local user
+    // with the setting off: no new email-less account, so it is allowed.
+    let first =
+        directory::provision_local_account(&core, &system(), account(None, Some("keyholder"), PW))
+            .await
+            .unwrap();
+    let again = directory::provision_local_account(
+        &core,
+        &system(),
+        LocalAccount {
+            password: PW2,
+            ..local_user(None, Some("keyholder"))
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(again.user_id, first.user_id);
+    // A reset leaves roles alone: still an administrator.
+    assert!(is_global_admin(&core, again.user_id).await);
 }

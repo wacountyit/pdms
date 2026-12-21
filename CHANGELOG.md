@@ -20,6 +20,17 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
   account without one signs in with its username.
 - CI checks how `install.sh` creates the first administrator
   (`tools/ci/install-admin-check.sh`).
+- **Allow accounts without an email address** (Administration → Microsoft 365
+  → Sign-in → Local accounts), off by default. While on, `pdms
+  create-local-user` can make a local account without one, and an
+  administrator can clear the email of an account that has local sign-in and
+  a username.
+- `pdms create-local-user`: like `create-admin`, for a local account with no
+  role.
+- Administration warns on the Users and Email pages when no active
+  administrator has an email address.
+- Pickers show "Name (username)" for an account without an email address, and
+  the user search also matches usernames.
 
 ### Changed
 - `pdms create-admin` resets the account with the given username first, then

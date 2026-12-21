@@ -34,6 +34,8 @@ Last updated 2026-12-21.
   - On `main` on 2026-12-17, after DV phase 1 and before H0, it gives 603
     passed, 0 failed, and 5 ignored. With H0 it gives 616 passed, 0 failed,
     and 5 ignored.
+  - On `main` on 2026-12-21, after FA, it gives 637 passed, 0 failed, and 5
+    ignored.
   - The ignored ones are the opt-in real-OCR, real-ClamAV and (since P3 and
     P4) real-SharePoint tests.
 - **Test deployment:** installed on the county's development server with
@@ -212,6 +214,24 @@ Last updated 2026-12-21.
   With H0, `cargo test --workspace` gives 616 passed, 0 failed, and 5
   ignored. Upgrading is `git pull && ./install.sh` after a backup; the
   CHANGELOG's 0.1.1 "Upgrading" notes list what an administrator will see.
+- **FA, accounts without an email address** (2026-12-21, by AbyssalOath with
+  Claude, built directly on `main` in four phases;
+  [spec](superpowers/specs/2026-12-21-first-admin-email-optional-design.md)):
+  - the break-glass administrator may have no email address: `install.sh`
+    asks for one with no default, and `pdms create-admin` takes `--email` as
+    optional and resets the account it finds by username;
+  - **Allow accounts without an email address** (Administration → Microsoft
+    365 → Sign-in → Local accounts, off by default) lets administrators make
+    special-use accounts without one, with the new `pdms create-local-user`
+    or by clearing the address of an account with local sign-in;
+  - an account without an email signs in with its username and can't lose
+    it; its email notices are skipped ("no email address"), in PDMS only;
+  - Administration warns when no active administrator has an email address;
+  - a new CI job checks how `install.sh` creates the first administrator.
+
+  It adds migration `0017` and decision D-124. With FA, `cargo test
+  --workspace` gives 637 passed, 0 failed, and 5 ignored. Upgrading is `git
+  pull && ./install.sh` as usual; nothing changes until someone uses it.
 - **Upgrading after S1:** `git pull && ./install.sh` as usual. It offers to
   move the sign-in, email, SharePoint, OCR and virus-scanning settings into
   Administration (back up first: they then live in the database, encrypted
@@ -246,8 +266,7 @@ only place that shows work in flight.
 | Work | Who | State | Where I stopped | Updated |
 |---|---|---|---|---|
 | §0.5 item 1: SharePoint live test, continued | WACountyIT | Paused since 2026-10-27, after the upgrade and Test with the full-control check. The owner, 2026-12-17: it resumes first, by whoever has access to the test server | Next: B6 to B9 in SHAREPOINT_SETUP.md, then §1.2 | 2026-12-17 |
-| §0.5 item 4: First administrator account, email optional | AbyssalOath, with Claude | Spec: **Done** (approved 2026-12-21). Plan: **Done** (2026-12-21). Build: phases 1 to 3 of 4 **Done** (2026-12-21): migration `0017`, `users.email` optional in the code, D-124; the rules that keep a way to sign in; mail to an account without an address is skipped; `pdms create-admin` and `install.sh` without an email; an installer check in CI. The admin pages can't clear an email yet | Next: build phase 4, the setting *Allow accounts without an email address*, `pdms create-local-user`, clearing an email on the user page, and the warning when no administrator has an email | 2026-12-21 |
-| §0.5 item 5: DV, viewing documents in the browser | wc-sstevens (the owner, with Claude) | Spec: **Done** (phase 1 approved 2026-10-30; phase 2 waits, §0.7). Plan: **Done** (2026-10-30). Build: **Done** (2026-10-30): Tasks 1 to 4, each reviewed, then a whole-build review; SharePoint files are now refused while paused, and checked in full before they are shown. Browser check (plan Task 5): **Not started**, the owner's | Next: the owner's browser check on a county PC (plan Task 5), including one PDF and one JPEG on an iPhone or iPad. When it passes, DV phase 1 moves to §0.1. Phase 2 waits for the owner (§0.7) | 2026-10-30 |
+| §0.5 item 4: DV, viewing documents in the browser | wc-sstevens (the owner, with Claude) | Spec: **Done** (phase 1 approved 2026-10-30; phase 2 waits, §0.7). Plan: **Done** (2026-10-30). Build: **Done** (2026-10-30): Tasks 1 to 4, each reviewed, then a whole-build review; SharePoint files are now refused while paused, and checked in full before they are shown. Browser check (plan Task 5): **Not started**, the owner's | Next: the owner's browser check on a county PC (plan Task 5), including one PDF and one JPEG on an iPhone or iPad. When it passes, DV phase 1 moves to §0.1. Phase 2 waits for the owner (§0.7) | 2026-10-30 |
 
 §0.5 lists what can start next.
 
@@ -299,7 +318,7 @@ taken up.
 | — | **Published release images** | Tagged images in the GitHub container registry, pinned by the installer (D-119) | Release workflows built 2026-12-17 with H0 (D-123, [RELEASING.md](RELEASING.md)). The first release, 0.1.1, was published 2026-12-18. The installer using the published images still needs a spec. Before go-live | D-123 |
 | later | **Records completeness** | Disposition approval and destruction with hard purge; "requires signatures" enforced; review approval as a per-type gate; staff acknowledgement of policies (all D-119) | Not started; each needs a spec. After go-live | — |
 | later | Public records (FOIA/PIA) requests | Build on the existing records-request packages | Idea | — |
-| — | **First administrator account** | Email optional for the break-glass administrator the installer creates (decided 2026-10-28); a setting, off by default, allows other accounts without one | **Designed:** spec approved 2026-12-21 | [spec](superpowers/specs/2026-12-21-first-admin-email-optional-design.md) |
+| FA | **First administrator account** | Email optional for the break-glass administrator the installer creates (decided 2026-10-28); a setting, off by default, allows other accounts without one | **Done** (2026-12-21; migration `0017`, D-124) | [spec](superpowers/specs/2026-12-21-first-admin-email-optional-design.md) |
 
 **Waiting on the county** (needed before sub-projects 1–2 can be tested live;
 the steps are in [SHAREPOINT_SETUP.md](SHAREPOINT_SETUP.md)):
@@ -355,11 +374,7 @@ met, unless the owner says otherwise. Claim it (§0.1a) before you start.
    background jobs). High and Medium items must be fixed before go-live (§3).
 3. **Sub-project 4, bulk import.** It needs a spec first. P3, which it
    imports into, is merged.
-4. **First administrator account.** Email becomes optional for the
-   break-glass administrator (§0.3). The
-   [spec](superpowers/specs/2026-12-21-first-admin-email-optional-design.md)
-   was approved on 2026-12-21. Claimed (§0.1a).
-5. **Viewing documents in the browser** (DV in §0.3). Phase 1 is built
+4. **Viewing documents in the browser** (DV in §0.3). Phase 1 is built
    ([plan](superpowers/plans/2026-10-30-document-viewing.md)). Next is the
    browser check on a county PC (plan Task 5, §0.1a), the owner's. Phase 2
    is decided after the pilot (D-119).
@@ -370,24 +385,24 @@ Two pieces of work that share a row can conflict. When you claim something,
 add a column for it with what it changes in each row, and check the other
 columns first. If your work and claimed work share a row, agree the order
 with the owner first. (P3, P4 and S1 are done, so their columns were removed
-on 2026-10-23, GS's on 2026-10-29, and H0's on 2026-12-21. DV, claimed
-2026-10-30, and FA, claimed 2026-12-21, have columns: the SharePoint live
-test changes no files unless it finds a fix.) Paths are under `crates/pdms-web/` unless they start with `crates/` or name a
+on 2026-10-23, GS's on 2026-10-29, and H0's and FA's on 2026-12-21. DV,
+claimed 2026-10-30, has the only column: the SharePoint live test changes no
+files unless it finds a fix.) Paths are under `crates/pdms-web/` unless they start with `crates/` or name a
 top-level folder.
 
-| Files | DV (viewing documents in the browser, phase 1) | FA (accounts without an email address) |
-| --- | --- | --- |
-| Admin pages: `templates/admin/*` and their handlers in `src/routes/` (`admin.rs`, `doc_admin.rs`, `schedule.rs`, `integrations.rs`, `collab.rs`, `branding.rs`, `sharepoint_admin.rs`, `microsoft365.rs`, `sign_in.rs`, `system_settings.rs`) | | `users.html`, `user.html`, `group.html`, `grant_form.html`, `entra.html`, `email.html`, `sign_in.html`; `admin.rs`, `sign_in.rs`, `system_settings.rs`, `schedule.rs`, `integrations.rs` (email may be empty; the setting; the warning) |
-| Shell: `templates/base.html`, `templates/partials/nav.html`, `static/app.css`, and `Layout` and `admin_home` in `src/views.rs` | `static/app.css`: spacing in the Files table's actions cell, if needed | |
-| Route table: `src/lib.rs`, `src/routes/mod.rs` | one route: `/documents/{id}/versions/{n}/view`; also `src/middleware.rs` (the view policy), which no row lists | |
-| Document page and forms: `templates/documents/*`, `src/routes/documents.rs` | `show.html` (View links, the paused-file notice); `documents.rs` (`view_version`, `file_response`, `VersionRow.viewable`) | `new.html`, `show.html`, `documents.rs` (person labels); also `workflow.rs` |
-| Web errors and API: `src/error.rs`, `src/routes/api.rs` | | |
-| Web tests: `crates/pdms-web/tests/` | `documents.rs`, `sharepoint_admin.rs` | a new `email_optional.rs` |
-| `crates/pdms-core`: documents, storage, OCR, exports, integrity, `sharepoint/` | new `documents/viewing.rs`; `open_file` and `view_file` in `documents/service.rs`; `open_checked` in `documents/filestore.rs`; `open` and the spool copies in `sharepoint/files.rs` | `sharepoint/access.rs`; also `directory/` (`mod.rs`, `admin.rs`, `entra_sync.rs`), `auth/session.rs`, `notifications/` (`delivery.rs`, `dispatch.rs`), `reports.rs` |
-| `crates/pdms-core/src/config.rs`, `settings.rs`, `settings_import.rs` and `maintenance.rs` (the worker's jobs) | | `config.rs` and `settings.rs` (`auth.local.allow_no_email`) |
-| `migrations/` | | `0017_users_email_optional.sql` |
-| `.sqlx/` | one query (`sharepoint::open`) | every query that reads `users.email` |
-| `config/`, `install.sh`, `docker-compose.yml` | | `pdms.example.toml`; `install.sh` (optional email); also `crates/pdms/src/main.rs`, `.github/workflows/ci.yml`, `tools/ci/` |
+| Files | DV (viewing documents in the browser, phase 1) |
+| --- | --- |
+| Admin pages: `templates/admin/*` and their handlers in `src/routes/` (`admin.rs`, `doc_admin.rs`, `schedule.rs`, `integrations.rs`, `collab.rs`, `branding.rs`, `sharepoint_admin.rs`, `microsoft365.rs`, `sign_in.rs`, `system_settings.rs`) | |
+| Shell: `templates/base.html`, `templates/partials/nav.html`, `static/app.css`, and `Layout` and `admin_home` in `src/views.rs` | `static/app.css`: spacing in the Files table's actions cell, if needed |
+| Route table: `src/lib.rs`, `src/routes/mod.rs` | one route: `/documents/{id}/versions/{n}/view`; also `src/middleware.rs` (the view policy), which no row lists |
+| Document page and forms: `templates/documents/*`, `src/routes/documents.rs` | `show.html` (View links, the paused-file notice); `documents.rs` (`view_version`, `file_response`, `VersionRow.viewable`) |
+| Web errors and API: `src/error.rs`, `src/routes/api.rs` | |
+| Web tests: `crates/pdms-web/tests/` | `documents.rs`, `sharepoint_admin.rs` |
+| `crates/pdms-core`: documents, storage, OCR, exports, integrity, `sharepoint/` | new `documents/viewing.rs`; `open_file` and `view_file` in `documents/service.rs`; `open_checked` in `documents/filestore.rs`; `open` and the spool copies in `sharepoint/files.rs` |
+| `crates/pdms-core/src/config.rs`, `settings.rs`, `settings_import.rs` and `maintenance.rs` (the worker's jobs) | |
+| `migrations/` | |
+| `.sqlx/` | one query (`sharepoint::open`) |
+| `config/`, `install.sh`, `docker-compose.yml` | |
 
 - **Everyone edits** ROADMAP §0, [DECISIONS.md](DECISIONS.md), the README
   and ADMIN_GUIDE. In this table, change only your own column. Take

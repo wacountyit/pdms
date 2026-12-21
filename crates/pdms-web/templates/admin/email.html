@@ -11,6 +11,7 @@
 {% if file_transport %}<p class="flash flash-info" role="status">The configuration file writes emails to files instead of sending them (<code>[email] transport = "file"</code>, for development).</p>
 {% else if sending %}<p class="flash flash-ok" role="status">Email is on: PDMS sends email through <code>{{ host }}</code>.</p>
 {% else %}<p class="flash flash-info" role="status">Email is off. Emails are not queued while it is off.</p>{% endif %}
+{% include "partials/no_admin_email.html" %}
 
 <section class="panel" aria-labelledby="settings-h">
   <div class="panel-head"><h2 id="settings-h">Settings</h2></div>

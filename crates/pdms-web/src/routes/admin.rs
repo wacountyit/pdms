@@ -88,6 +88,7 @@ struct UsersPage {
     q: String,
     users: Vec<UserRow>,
     departments: Vec<Department>,
+    no_admin_email: bool,
 }
 
 #[derive(Deserialize)]
@@ -118,6 +119,7 @@ pub async fn users(
             })
             .collect(),
         departments: directory::list_departments(&state.core.db).await?,
+        no_admin_email: directory::no_admin_has_email(&state.core.db).await?,
         q: q.q,
     };
     Ok(Html(page.render()?))
@@ -152,6 +154,18 @@ struct UserPage {
     last_login: String,
     departments: Vec<Department>,
     roles: Vec<Role>,
+    /// The Email field may be left empty (D-124).
+    email_optional: bool,
+}
+
+/// Whether this account's email may be empty when an administrator saves its
+/// profile: it has none already, or the setting allows clearing it on an
+/// account with local sign-in and a username (D-124).
+fn email_optional(state: &AppState, u: &pdms_core::directory::UserSummary) -> bool {
+    u.email.is_none()
+        || (state.core.config().auth.local.allow_no_email
+            && u.has_local_login
+            && u.username.is_some())
 }
 
 pub async fn user_detail(
@@ -167,6 +181,7 @@ pub async fn user_detail(
         last_login: fmt_time_opt(state.tz, u.user.last_login_at),
         departments: directory::list_departments(&state.core.db).await?,
         roles: directory::list_roles(&state.core.db).await?,
+        email_optional: email_optional(&state, &u.user),
         u,
     };
     Ok(Html(page.render()?))
@@ -184,14 +199,15 @@ pub async fn update_user(
     Path(id): Path<Uuid>,
     Form(f): Form<UserForm>,
 ) -> AppResult<Response> {
-    let r = directory::update_user(
-        &state.core.db,
-        &user.ctx,
-        id,
-        &f.display_name,
-        Some(&f.email),
-    )
-    .await;
+    // A blank address clears it only where that is allowed; otherwise it is
+    // refused as an invalid address, whatever the browser sent.
+    let current = directory::get_user(&state.core.db, id).await?;
+    let email = if f.email.trim().is_empty() && email_optional(&state, &current.user) {
+        None
+    } else {
+        Some(f.email.as_str())
+    };
+    let r = directory::update_user(&state.core.db, &user.ctx, id, &f.display_name, email).await;
     done(&state, &format!("/admin/users/{id}"), r, "Profile saved.")
 }
 

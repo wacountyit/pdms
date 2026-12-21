@@ -189,6 +189,11 @@ pub struct LocalAuthConfig {
     pub require_totp: bool,
     pub max_failed_attempts: i32,
     pub lockout_minutes: i64,
+    /// Administrators may make special-use accounts without an email address
+    /// (`pdms create-local-user`, or clearing the address on the user page).
+    /// The break-glass administrator `pdms create-admin` makes needs no such
+    /// permission (D-124). Off by default.
+    pub allow_no_email: bool,
 }
 
 impl Default for LocalAuthConfig {
@@ -198,6 +203,7 @@ impl Default for LocalAuthConfig {
             require_totp: true,
             max_failed_attempts: 5,
             lockout_minutes: 15,
+            allow_no_email: false,
         }
     }
 }

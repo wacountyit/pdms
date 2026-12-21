@@ -304,6 +304,24 @@ pub async fn list_roles(db: &PgPool) -> CoreResult<Vec<Role>> {
     .await?)
 }
 
+/// True when there are active administrators (the `admin` role with no
+/// department) and none of them has an email address: administrator notices
+/// then reach nobody by email, and Administration says so (D-124).
+pub async fn no_admin_has_email(db: &PgPool) -> CoreResult<bool> {
+    let r = sqlx::query!(
+        r#"SELECT count(*) AS "admins!",
+                  count(*) FILTER (WHERE u.email IS NOT NULL) AS "with_email!"
+             FROM (SELECT DISTINCT a.user_id
+                     FROM role_assignments a JOIN roles r ON r.id = a.role_id
+                    WHERE r.key = 'admin' AND a.department_id IS NULL) admins
+             JOIN users u ON u.id = admins.user_id
+            WHERE u.status = 'active'"#
+    )
+    .fetch_one(db)
+    .await?;
+    Ok(r.admins > 0 && r.with_email == 0)
+}
+
 pub async fn role_id_by_key(db: &PgPool, key: &str) -> CoreResult<Uuid> {
     sqlx::query_scalar!("SELECT id FROM roles WHERE key = $1", key)
         .fetch_optional(db)

@@ -159,8 +159,8 @@ crates/pdms-core     config, auth, directory, grants, documents, notifications, 
                      SharePoint library: layout, uploads, verified reads, the mirror job)
 crates/pdms-storage  blob storage (local, S3), upload spooling, type sniffing, ClamAV
 crates/pdms-web      HTTP routes (including the REST API and OpenAPI), middleware, templates
-crates/pdms          the `pdms` binary (serve, worker, migrate, create-admin, verify-audit,
-                     verify-integrity, ...)
+crates/pdms          the `pdms` binary (serve, worker, migrate, create-admin,
+                     create-local-user, verify-audit, verify-integrity, ...)
 crates/pdms-testkit  disposable test databases
 migrations/          SQL migrations
 deploy/              database bootstrap, reverse-proxy samples, backup and restore scripts,

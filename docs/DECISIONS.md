@@ -1347,7 +1347,7 @@ change is specified.
   and `pdms-ocr` images in the GitHub container registry, each with an SBOM
   and build provenance. Releases before 1.0 are marked as pre-releases.
 
-### D-124 Accounts without an email address — Accepted (2026-12-21; being built as FA)
+### D-124 Accounts without an email address — Accepted (built in FA, 2026-12-21)
 Amends the rule that every account has an email address
 ([spec](superpowers/specs/2026-12-21-first-admin-email-optional-design.md)).
 

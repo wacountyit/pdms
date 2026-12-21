@@ -62,4 +62,16 @@
   </div>
   {% endif %}
 </section>
+
+<section class="panel" aria-labelledby="local-h">
+  <div class="panel-head"><h2 id="local-h">Local accounts</h2></div>
+  <p class="help">Local accounts sign in with a password and an authenticator code, and are made on the server with <code>pdms create-admin</code> or <code>pdms create-local-user</code>. Every account needs an email address unless you allow otherwise here. The break-glass administrator never does.</p>
+  <form method="post" action="/admin/sign-in/local-accounts" class="grid-form">
+    <input type="hidden" name="_csrf" value="{{ l.csrf }}">
+    <span></span>
+    <div><label class="check"><input type="checkbox" name="allow_no_email" value="true" aria-describedby="si-noemail-help"{% if allow_no_email %} checked{% endif %}{% if allow_no_email_locked %} disabled{% endif %}> Allow accounts without an email address</label>
+    <p class="help" id="si-noemail-help">For special use only. Such an account signs in with its username, gets notices only in PDMS (never by email), and can't be mentioned in comments. When on, <code>pdms create-local-user</code> may leave out <code>--email</code>, and an account with local sign-in and a username can have its email cleared on its page. Turning this off changes no existing account.{% if allow_no_email_locked %} Set in the configuration file, so it can't be changed here.{% endif %}</p></div>
+    <span></span><div class="toolbar"><button type="submit" class="button primary"{% if allow_no_email_locked %} disabled{% endif %}>Save</button></div>
+  </form>
+</section>
 {% endblock %}

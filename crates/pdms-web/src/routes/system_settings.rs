@@ -50,6 +50,7 @@ struct EmailPage {
     test_to: String,
     locked: Vec<&'static str>,
     check: Option<Check>,
+    no_admin_email: bool,
 }
 
 impl EmailPage {
@@ -167,6 +168,7 @@ async fn email_render(
         test_to,
         locked: locked_of(state, &EMAIL_KEYS),
         check,
+        no_admin_email: pdms_core::directory::no_admin_has_email(&state.core.db).await?,
     };
     Ok(Html(page.render()?))
 }
