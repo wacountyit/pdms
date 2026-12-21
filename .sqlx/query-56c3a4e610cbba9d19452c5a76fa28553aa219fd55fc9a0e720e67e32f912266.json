@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT username FROM users WHERE id = $1 FOR UPDATE",
+  "query": "SELECT username, email FROM users WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -13,6 +13,17 @@
             "name": "username"
           }
         }
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
       }
     ],
     "parameters": {
@@ -21,8 +32,9 @@
       ]
     },
     "nullable": [
+      true,
       true
     ]
   },
-  "hash": "7af11cd1737d7443a78e40fcfbe9fcb8472853a50736d615a8cf19d2bafe8092"
+  "hash": "56c3a4e610cbba9d19452c5a76fa28553aa219fd55fc9a0e720e67e32f912266"
 }

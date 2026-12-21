@@ -37,6 +37,26 @@ fn clean_email(s: &str) -> CoreResult<String> {
     Ok(s.to_owned())
 }
 
+/// Refused: clearing the last name an account without an email signs in with.
+const NEEDS_USERNAME: &str = "This account has no email address, so it needs a username to \
+                              sign in. Add an email address first.";
+
+/// Refused: an account with neither an email address nor a username.
+const NEEDS_EMAIL_OR_USERNAME: &str =
+    "This account needs an email address or a username to sign in. Set a username first.";
+
+/// The `users_sign_in_name` constraint (migration 0017) as a validation
+/// error. The checks above it give the same answer first; this is the
+/// backstop when two changes race.
+fn sign_in_name_violation(e: sqlx::Error, msg: &str) -> CoreError {
+    match &e {
+        sqlx::Error::Database(db) if db.constraint() == Some("users_sign_in_name") => {
+            CoreError::validation(msg)
+        }
+        _ => CoreError::conflict_on_unique(e, "a user with that email already exists"),
+    }
+}
+
 async fn user_label(conn: &mut PgConnection, id: Uuid) -> CoreResult<String> {
     sqlx::query_scalar!("SELECT display_name FROM users WHERE id = $1", id)
         .fetch_optional(conn)
@@ -191,9 +211,10 @@ pub async fn create_user(
     Ok(id)
 }
 
-/// Change an account's name and email address. An address is still required
-/// here: `None` is refused until the rules for clearing one are in place
-/// (D-124).
+/// Change an account's name and email address. `None` clears the address,
+/// which only an account with a username may do (D-124); an empty string is
+/// an invalid address, as before. Whether an administrator may clear one at
+/// all (the setting) is the caller's check.
 pub async fn update_user(
     db: &PgPool,
     ctx: &Ctx,
@@ -203,15 +224,18 @@ pub async fn update_user(
 ) -> CoreResult<()> {
     ctx.require(Capability::ManageDirectory)?;
     let display_name = clean_name(display_name, "display name")?;
-    let email = clean_email(email.unwrap_or_default())?;
+    let email = email.map(clean_email).transpose()?;
     let mut tx = db.begin().await?;
     let before = sqlx::query!(
-        "SELECT display_name, email FROM users WHERE id = $1 FOR UPDATE",
+        "SELECT display_name, email, username FROM users WHERE id = $1 FOR UPDATE",
         id
     )
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(CoreError::NotFound)?;
+    if email.is_none() && before.username.is_none() {
+        return Err(CoreError::validation(NEEDS_EMAIL_OR_USERNAME));
+    }
     sqlx::query!(
         "UPDATE users SET display_name = $2, email = $3, updated_at = now() WHERE id = $1",
         id,
@@ -220,11 +244,15 @@ pub async fn update_user(
     )
     .execute(&mut *tx)
     .await
-    .map_err(|e| CoreError::conflict_on_unique(e, "a user with that email already exists"))?;
+    .map_err(|e| sign_in_name_violation(e, NEEDS_EMAIL_OR_USERNAME))?;
     let e = event(ctx, Category::Admin, "user.updated", "user")
         .object(id, Some(&display_name))
         .change("display_name", before.display_name, display_name.as_str())
-        .change("email", before.email, email.as_str());
+        .change(
+            "email",
+            before.email.map_or(AuditValue::Null, AuditValue::from),
+            email.as_deref().map_or(AuditValue::Null, AuditValue::from),
+        );
     if e.changes.is_some() {
         pdms_audit::append(&mut tx, vec![e]).await?;
     }
@@ -326,7 +354,7 @@ pub async fn set_username(
     let username = username.map(clean_username).transpose()?.flatten();
     let mut tx = db.begin().await?;
     let before = sqlx::query!(
-        r#"SELECT u.username, u.display_name, (c.user_id IS NOT NULL) AS "has_local!"
+        r#"SELECT u.username, u.email, u.display_name, (c.user_id IS NOT NULL) AS "has_local!"
              FROM users u LEFT JOIN local_credentials c ON c.user_id = u.id
             WHERE u.id = $1 FOR UPDATE OF u"#,
         user_id
@@ -342,6 +370,9 @@ pub async fn set_username(
     if before.username == username {
         return Ok(());
     }
+    if username.is_none() && before.email.is_none() {
+        return Err(CoreError::validation(NEEDS_USERNAME));
+    }
     sqlx::query!(
         "UPDATE users SET username = $2, updated_at = now() WHERE id = $1",
         user_id,
@@ -349,7 +380,12 @@ pub async fn set_username(
     )
     .execute(&mut *tx)
     .await
-    .map_err(|e| CoreError::conflict_on_unique(e, "That username is already in use."))?;
+    .map_err(|e| match &e {
+        sqlx::Error::Database(db) if db.constraint() == Some("users_sign_in_name") => {
+            CoreError::validation(NEEDS_USERNAME)
+        }
+        _ => CoreError::conflict_on_unique(e, "That username is already in use."),
+    })?;
     let e = event(ctx, Category::Admin, "user.username_set", "user")
         .object(user_id, Some(&before.display_name))
         .change(
@@ -560,13 +596,19 @@ pub async fn remove_local_credentials(db: &PgPool, ctx: &Ctx, user_id: Uuid) -> 
     ctx.require(Capability::ManageDirectory)?;
     let mut tx = db.begin().await?;
     let label = user_label(&mut tx, user_id).await?;
-    let old_username = sqlx::query_scalar!(
-        "SELECT username FROM users WHERE id = $1 FOR UPDATE",
+    let row = sqlx::query!(
+        "SELECT username, email FROM users WHERE id = $1 FOR UPDATE",
         user_id
     )
     .fetch_optional(&mut *tx)
     .await?
-    .flatten();
+    .ok_or(CoreError::NotFound)?;
+    // Removing local sign-in clears the username, the only way in for an
+    // account without an email address (D-124).
+    if row.email.is_none() {
+        return Err(CoreError::validation(NEEDS_USERNAME));
+    }
+    let old_username = row.username;
     let r = sqlx::query!("DELETE FROM local_credentials WHERE user_id = $1", user_id)
         .execute(&mut *tx)
         .await?;

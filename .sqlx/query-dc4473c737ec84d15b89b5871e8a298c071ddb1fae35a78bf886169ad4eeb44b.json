@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.username, u.display_name, (c.user_id IS NOT NULL) AS \"has_local!\"\n             FROM users u LEFT JOIN local_credentials c ON c.user_id = u.id\n            WHERE u.id = $1 FOR UPDATE OF u",
+  "query": "SELECT u.username, u.email, u.display_name, (c.user_id IS NOT NULL) AS \"has_local!\"\n             FROM users u LEFT JOIN local_credentials c ON c.user_id = u.id\n            WHERE u.id = $1 FOR UPDATE OF u",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "display_name",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "has_local!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -39,9 +50,10 @@
     },
     "nullable": [
       true,
+      true,
       false,
       null
     ]
   },
-  "hash": "f34a496510e1842e27d7962d660b9c8c67ad82ddb66ea01f28e78d8cd80c4016"
+  "hash": "dc4473c737ec84d15b89b5871e8a298c071ddb1fae35a78bf886169ad4eeb44b"
 }

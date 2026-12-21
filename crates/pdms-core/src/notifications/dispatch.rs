@@ -169,6 +169,16 @@ pub(crate) async fn deliver(
     for u in users {
         principals.insert(*u, crate::auth::principal::load(&core.db, *u).await?);
     }
+    // Accounts without an email address (D-124) get in-app notices only.
+    let ids: Vec<Uuid> = users.iter().copied().collect();
+    let no_email: BTreeSet<Uuid> = sqlx::query_scalar!(
+        "SELECT id FROM users WHERE id = ANY($1) AND email IS NULL",
+        &ids[..]
+    )
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .collect();
     let mut out = Fanout::default();
     for u in users {
         let can_view = principals
@@ -178,6 +188,10 @@ pub(crate) async fn deliver(
             let (status, reason) = match (can_view, ch) {
                 (false, _) => (DeliveryStatus::Skipped, Some(visibility.denied_reason())),
                 (true, Channel::InApp) => (DeliveryStatus::Sent, None),
+                (true, Channel::Email) if no_email.contains(u) => (
+                    DeliveryStatus::Skipped,
+                    Some(super::delivery::NO_EMAIL_ADDRESS),
+                ),
                 (true, Channel::Email) if core.mailer().enabled() => {
                     (DeliveryStatus::Pending, None)
                 }
