@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 PDMS contributors
 #
-# Dependency updates arrive as pull requests, minor ones together. They are
-# the one exception to working directly on main (CLAUDE.md, "Working in
-# turns"). Actions are pinned to commits, and this is what moves the pins.
+# Dependabot opens pull requests to show which updates are out. Don't merge
+# them: make the same change in your own commit on main, then close them
+# (docs/RELEASING.md, "Dependency updates"). Actions are pinned to commits, and
+# this is what shows when a pin can move.
 #
 # Not covered, so update by hand: the images in docker-compose.yml (a new
 # PostgreSQL major version needs a data migration), and the Rust version,
@@ -16,7 +17,14 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # These only work when they move together. metrics on its own even passes
+      # CI, but leaves /metrics empty.
+      metrics:
+        patterns: ["metrics", "metrics-*"]
+      crypto:
+        patterns: [aes-gcm, hkdf, hmac, sha1, sha2]
       minor:
+        patterns: ["*"]
         update-types: [minor, patch]
 
   - package-ecosystem: github-actions

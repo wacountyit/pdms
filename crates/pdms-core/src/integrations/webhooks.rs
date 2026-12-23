@@ -16,7 +16,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Utc};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use pdms_audit::{AuditEvent, Category};
 use pdms_authz::Capability;
 use serde::Serialize;
@@ -309,7 +309,7 @@ pub async fn redeliver(core: &Core, ctx: &Ctx, delivery_id: Uuid) -> CoreResult<
 
 /// `t=<ts>,v1=<hex>`: HMAC-SHA256 over `"<ts>.<body>"`.
 pub fn signature(secret: &[u8], timestamp: i64, body: &[u8]) -> String {
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(secret)
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(secret)
         .unwrap_or_else(|_| unreachable!("HMAC accepts any key length"));
     mac.update(timestamp.to_string().as_bytes());
     mac.update(b".");

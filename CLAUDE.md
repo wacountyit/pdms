@@ -56,8 +56,9 @@ other's work. The owner (GitHub `@wc-sstevens`) follows them too.
 PDMS is not in production yet, so there are no feature branches or pull
 requests: you commit to `main` and push. CI runs on every push to `main`.
 Taking turns, claiming work, and pushing often are what keep the two of you
-from colliding. The one exception is Dependabot: its dependency updates arrive
-as pull requests, which either person can merge once CI passes.
+from colliding. Dependabot opens pull requests for dependency updates. Don't
+merge them: make the change in your own commit, then close them
+(docs/RELEASING.md, "Dependency updates").
 
 - **Before your first session:** you need Write access to `wacountyit/pdms`
   (ask the owner), and `gh auth login`. Commit under your own git identity;

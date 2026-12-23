@@ -1408,7 +1408,7 @@ How a department's existing documents come into PDMS
   and 10 MB. One import runs at a time, and staged files are deleted 14 days
   after a batch that never started was last changed.
 
-### D-126 Releases need a passing CI run and are signed; Dependabot opens pull requests — Accepted (2026-12-23)
+### D-126 Releases need a passing CI run and are signed; Dependabot only proposes updates — Accepted (2026-12-23)
 - **CI first:** a tag push doesn't start CI, so both release workflows check
   that it passed on `main` for the tagged commit. They don't run the tests
   again: the CI run also covers lint, the SQLx data and the installer check.
@@ -1416,8 +1416,10 @@ How a department's existing documents come into PDMS
   with cosign, using their own GitHub identity, so there is no key to keep or
   leak.
 - **Dependabot:** weekly pull requests for Rust crates, GitHub Actions and
-  Docker base images. They are the one exception to working directly on
-  `main`, because Dependabot can't work any other way. The images in
+  Docker base images. They are not merged: a person makes the change in their
+  own commit on `main` and closes them (RELEASING.md, "Dependency updates").
+  Some updates need code changes, or pass CI while breaking something. The
+  images in
   `docker-compose.yml` stay manual: a new PostgreSQL major version needs a
   data migration.
 

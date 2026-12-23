@@ -63,17 +63,32 @@ Both refuse to publish unless:
   Actions → General → Workflow permissions**), or the image push fails with
   "permission denied".
 
-## Updating the workflows' actions
+## Dependency updates
 
 The workflows pin each GitHub action to a commit, with its version in a
 comment (`uses: docker/login-action@<commit> # v3.7.0`), so a moved version
-tag can't change what a release runs. Dependabot opens a pull request each
-week with the new commits and comments. Merge it once CI passes. CI doesn't
-run the release workflows, so watch the next release after merging one that
-changes them.
+tag can't change what a release runs.
 
-Dependabot also proposes Rust crate and Docker base image updates
-(`.github/dependabot.yml`). Update the images in `docker-compose.yml` and the
+Each week Dependabot opens pull requests for newer actions, Rust crates and
+Docker base images (`.github/dependabot.yml`). Use them as a list of what is
+out, and don't merge them, so that every commit on `main` is by a person who
+checked it:
+
+1. Read the release notes, and look at what the pull request changes.
+2. Make the same change on `main` in your own commit, with any code it needs.
+   For Rust crates, change `Cargo.toml` and run `cargo update -p <crate>`.
+3. Run the checks, push, and close the pull request:
+   `gh pr close <number> --delete-branch`.
+
+Two things CI can't tell you:
+
+- **Actions:** CI doesn't run the release workflows, so watch the next release
+  after changing them.
+- **Metrics:** `metrics` and `metrics-exporter-prometheus` must use the same
+  `metrics` version, or `/metrics` is empty with no error. `cargo tree -i
+  metrics` must show one version.
+
+Update the images in `docker-compose.yml` and the
 Rust version (in `Dockerfile` and `release.yml` together) by hand.
 
 ## Checking a signature

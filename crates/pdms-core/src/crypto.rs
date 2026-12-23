@@ -79,7 +79,7 @@ impl Keys {
     }
 
     fn csrf_mac(&self, session_token: &str) -> [u8; 32] {
-        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&self.csrf)
+        let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(&self.csrf)
             .unwrap_or_else(|_| unreachable!("HMAC accepts any key length"));
         mac.update(session_token.as_bytes());
         mac.finalize().into_bytes().into()
@@ -203,6 +203,58 @@ mod tests {
         assert!(
             k.decrypt_totp_secret(b, &ct).is_err(),
             "ciphertext moved to another user"
+        );
+    }
+
+    /// Made with aes-gcm 0.10, hkdf 0.12 and hmac 0.12. A library update that
+    /// fails this can't read the secrets already stored in the database, or
+    /// changes the signatures webhook receivers check.
+    #[test]
+    fn existing_secrets_and_signatures_survive_library_updates() {
+        let k = Keys::derive(b"known-answer master secret 0123456789");
+        let id = uuid::Uuid::from_bytes([0x11; 16]);
+        let bytes = |s: &str| hex::decode(s).unwrap();
+
+        assert_eq!(
+            hex::encode(k.cookie_key()),
+            "c3d246780d1fb923f090c883ea69762c41e95bf91412aebfcad158f536bbfe1d\
+             90c0aba78a6448a9e9a3da6fa3dc9dfc854069277a9000de1c348b4546bbc569"
+        );
+        assert_eq!(
+            k.csrf_token("session-a"),
+            "QIBePiDrpDB9TlqKFqYU7b7REuH4Ipb3-Q1jz_8hcxk"
+        );
+        let totp = bytes(
+            "e32dfd3c6011d724b9d45b8c9295e6c680e8639a24096a70c75b6b0da54cb63e\
+             762dad4743053065761d593cb6afdb46",
+        );
+        assert_eq!(
+            k.decrypt_totp_secret(id, &totp).unwrap(),
+            b"12345678901234567890"
+        );
+        let integration = bytes(
+            "30d54c8658bc1ad98b1641dffe10579b03e3c4d33ff52bc00dc14264b17b203f\
+             6a04ae3ebd692da7e46b",
+        );
+        assert_eq!(
+            k.decrypt_integration_secret(id, &integration).unwrap(),
+            b"webhook secret"
+        );
+        let setting = bytes(
+            "3a6afca6e76738cb106e2ac6f2aff422dc07998453bc519703babe5b4fade714\
+             26135036c940f09d4e",
+        );
+        assert_eq!(
+            k.decrypt_setting("email.password", &setting).unwrap(),
+            b"smtp password"
+        );
+        assert_eq!(
+            crate::integrations::webhooks::signature(
+                b"webhook secret",
+                1_800_000_000,
+                b"{\"a\":1}"
+            ),
+            "t=1800000000,v1=ef3dc093554225287d2a223a4ba5fe9f68ec19811b4d520c2c4b0b83c5354ce8"
         );
     }
 }

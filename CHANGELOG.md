@@ -65,6 +65,9 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
 
 ### Changed
 - A release is published only if CI passed on its commit.
+- Updated the encryption, authenticator code, metrics and ZIP libraries, and
+  the OCR container to OCRmyPDF 17.15.1. Saved secrets, authenticator apps and
+  webhook signatures keep working; new tests check this.
 - `pdms create-admin` resets the account with the given username first, then
   by email. A username and an email of two different accounts stop it with
   nothing changed.
