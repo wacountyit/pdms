@@ -3323,7 +3323,7 @@ dependencies = [
  "pdms-storage",
  "pdms-testkit",
  "proptest",
- "rand 0.8.8",
+ "rand 0.10.5",
  "rcgen",
  "regex",
  "reqwest 0.12.28",
