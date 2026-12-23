@@ -78,13 +78,37 @@ fn extension(file_name: &str) -> String {
         .unwrap_or_default()
 }
 
+/// `infer`'s answer, with two of its guesses held to a stricter rule, so that
+/// what a file says inside never changes what it is taken for:
+/// - it calls a file a PDF when `%PDF` appears anywhere in the first 1024
+///   bytes, which a web page or a note about PDFs can do. Only a file that
+///   starts with it is a PDF here; for any other, it is asked again without
+///   those markers;
+/// - it calls a file an AutoCAD drawing from its first six characters (such as
+///   `AC1015`), which a text or CSV file can start with.
+fn sniff(head: &[u8]) -> Option<infer::Type> {
+    const PDF: &[u8] = b"%PDF";
+    let mut kind = infer::get(head)?;
+    if kind.mime_type() == "application/pdf" && !head.starts_with(PDF) {
+        let mut rest = head.to_vec();
+        while let Some(at) = rest.windows(PDF.len()).position(|w| w == PDF) {
+            rest[at] = b' ';
+        }
+        kind = infer::get(&rest)?;
+    }
+    if kind.mime_type() == "image/vnd.dwg" && looks_like_text(head) {
+        return None;
+    }
+    Some(kind)
+}
+
 /// Detect from the first bytes (see [`crate::spool::HEAD_BYTES`]) and the file name.
 pub fn detect(head: &[u8], file_name: &str) -> Result<Detected, SniffError> {
     if head.is_empty() {
         return Err(SniffError::Empty);
     }
     let ext = extension(file_name);
-    if let Some(kind) = infer::get(head) {
+    if let Some(kind) = sniff(head) {
         let mime = kind.mime_type();
         if let Some(d) = allowed(mime) {
             return Ok(d);
@@ -198,6 +222,38 @@ mod tests {
             Err(SniffError::Unrecognized)
         );
         assert_eq!(detect(b"", "a.pdf"), Err(SniffError::Empty));
+    }
+
+    #[test]
+    fn a_pdf_marker_inside_a_file_does_not_make_it_a_pdf() {
+        let media_type = |head: &[u8], name: &str| detect(head, name).map(|d| d.media_type);
+        assert_eq!(
+            media_type(b"Files start with %PDF or %PDF-1.7.\n", "notes.txt"),
+            Ok("text/plain")
+        );
+        assert_eq!(
+            media_type(b"{\\rtf1 about %PDF files}", "notes.rtf"),
+            Ok("application/rtf")
+        );
+        assert_eq!(
+            detect(b"<!DOCTYPE html><html><p>%PDF-1.7</p></html>", "a.pdf"),
+            Err(SniffError::NotAllowed("text/html".to_owned()))
+        );
+        assert_eq!(
+            detect(b"\x00\x01\xFE%PDF-1.7\n", "a.pdf"),
+            Err(SniffError::Unrecognized)
+        );
+    }
+
+    #[test]
+    fn text_that_starts_like_a_drawing_is_text() {
+        assert_eq!(
+            detect(b"AC1001,Office supplies,120.00\n", "accounts.csv")
+                .unwrap()
+                .media_type,
+            "text/csv"
+        );
+        assert!(detect(b"AC1015\0\0\0\0\0\x06", "plan.dwg").is_err());
     }
 
     #[test]

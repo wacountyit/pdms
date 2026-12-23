@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use futures_util::StreamExt;
-use rand::Rng;
+use rand::RngExt;
 use reqwest::{Method, StatusCode, header};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -509,7 +509,7 @@ fn retry_wait(
 /// 1, 2, 4, 8, 16, 32 seconds, each plus up to half again of random jitter.
 fn backoff(attempt: u32) -> Duration {
     let base = Duration::from_secs(1u64 << attempt.min(5));
-    base + base.mul_f64(rand::thread_rng().gen_range(0.0..0.5))
+    base + base.mul_f64(rand::rng().random_range(0.0..0.5))
 }
 
 #[cfg(test)]

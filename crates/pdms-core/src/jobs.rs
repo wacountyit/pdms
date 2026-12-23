@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use rand::Rng;
+use rand::RngExt;
 use serde_json::Value;
 use sqlx::{PgExecutor, PgPool};
 use tokio::sync::{Semaphore, watch};
@@ -160,7 +160,7 @@ pub async fn complete(db: &PgPool, id: Uuid, worker: &str) -> CoreResult<bool> {
 pub fn backoff(attempts: i32) -> chrono::Duration {
     let exp = u32::try_from(attempts.saturating_sub(1).clamp(0, 16)).unwrap_or(16);
     let base = (30_i64 * 2_i64.pow(exp)).min(6 * 3600);
-    let jitter = rand::thread_rng().gen_range(0.8..1.2);
+    let jitter = rand::rng().random_range(0.8..1.2);
     chrono::Duration::milliseconds((base as f64 * 1000.0 * jitter) as i64)
 }
 

@@ -11,6 +11,11 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
 
 ## [Unreleased]
 
+### Changed
+- Updated the libraries PDMS uses for random numbers, certificate keys, text
+  encoding and recognizing file types. Which files can be uploaded stays the
+  same.
+
 ## [0.1.2] - 2026-12-23
 
 ### Upgrading

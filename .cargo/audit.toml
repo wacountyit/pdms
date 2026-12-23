@@ -8,11 +8,10 @@
 [advisories]
 ignore = [
     # rsa 0.9: timing side channel in private-key operations (Marvin).
-    # PDMS uses rsa only to generate the Microsoft 365 certificate's key
-    # (graph/cert.rs), and openidconnect uses it only to verify sign-in token
-    # signatures with public keys. Neither is an operation an attacker can
-    # run and time over and over. No fix is reachable yet: openidconnect 4.1,
-    # the latest, still needs rsa 0.9. Look again when openidconnect moves to
-    # rsa 0.10. Accepted 2026-12-17.
+    # PDMS itself uses the fixed rsa 0.10. Only openidconnect still brings in
+    # 0.9, and only to verify sign-in token signatures with public keys, which
+    # involves no private key to leak. openidconnect 4.1, the latest, still
+    # needs it. Look again when openidconnect moves to rsa 0.10.
+    # Accepted 2026-12-17; reviewed 2026-12-23.
     "RUSTSEC-2023-0071",
 ]

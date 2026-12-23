@@ -32,7 +32,7 @@ argon2 = { version = "0.5", features = ["std"] }
 askama = "0.16"
 axum = { version = "0.8", features = ["macros", "multipart"] }
 axum-extra = { version = "0.12", features = ["cookie", "cookie-private", "query", "form"] }
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 chrono-tz = "0.10"
 clap = { version = "4", features = ["derive", "env"] }
@@ -45,7 +45,7 @@ metrics = "0.25"
 metrics-exporter-prometheus = { version = "0.19", default-features = false }
 openidconnect = "4"
 proptest = "1"
-rand = "0.8"
+rand = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "cookies"] }
 pdf-extract = "0.12"
 zip = { version = "9", default-features = false, features = ["deflate"] }
@@ -57,7 +57,7 @@ sha1 = "0.11"
 sha2 = "0.11"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "json", "uuid", "chrono", "ipnet"] }
 subtle = "2"
-testcontainers = "0.28"
+testcontainers = "0.29"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "sync"] }
 totp-rs = { version = "6", default-features = false, features = ["std", "otpauth"] }
@@ -77,5 +77,8 @@ codegen-units = 1
 [profile.dev.package.rsa]
 opt-level = 3
 
-[profile.dev.package.num-bigint-dig]
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+
+[profile.dev.package.crypto-primes]
 opt-level = 3

@@ -140,8 +140,8 @@ pub fn generate(common_name: &str, valid_days: u32) -> Result<GeneratedCertifica
         )));
     }
     let fail = |what: &str, e: &dyn std::fmt::Display| GraphError::Auth(format!("{what}: {e}"));
-    let key = rsa::RsaPrivateKey::new(&mut rand::thread_rng(), 2048)
-        .map_err(|e| fail("generating the key", &e))?;
+    let key =
+        rsa::PrivateKey::new(&mut rand::rng(), 2048).map_err(|e| fail("generating the key", &e))?;
     let key_pem = key
         .to_pkcs8_pem(LineEnding::LF)
         .map_err(|e| fail("encoding the key", &e))?;
@@ -281,7 +281,7 @@ mod tests {
         use rsa::pkcs8::{DecodePrivateKey, LineEnding};
         let g = generate("PDMS test", 30).unwrap();
         let key_pem = &g.pem[g.certificate_pem.len()..];
-        let key = rsa::RsaPrivateKey::from_pkcs8_pem(key_pem).unwrap();
+        let key = rsa::PrivateKey::from_pkcs8_pem(key_pem).unwrap();
         let pkcs1 = key.to_pkcs1_pem(LineEnding::LF).unwrap();
         let bundle = format!("{}{}", g.certificate_pem, pkcs1.as_str());
         assert_eq!(
