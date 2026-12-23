@@ -28,7 +28,7 @@ Desktop, or drop `--network host` from `run.sh` and set
 
 ## 1. Start a local instance with demo data
 
-Use the development database from the README ("Develop"), with the demo data
+Use the development database from CONTRIBUTING.md ("Develop"), with the demo data
 loaded (`pdms seed-demo`). Then serve on port 18080, from the branch you want
 to check:
 
@@ -48,7 +48,7 @@ cargo run -p pdms -- seed-demo        # once; skip if the demo data is already t
 cargo run -p pdms -- serve --with-worker
 ```
 
-The demo accounts and their password are listed in the README; the script
+The demo accounts and their password are listed in CONTRIBUTING.md; the script
 signs in as `admin@example.org`, and as `alice@example.org` for the pages an
 administrator may not open.
 

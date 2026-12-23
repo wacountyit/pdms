@@ -78,7 +78,7 @@ scripts.
 - social engineering and physical attacks.
 
 Please don't test against a county's live installation. Install a copy with
-demo data instead (README, "Install" and "Develop").
+demo data instead (README, "Install", and CONTRIBUTING.md, "Develop").
 
 ## How PDMS protects itself
 
