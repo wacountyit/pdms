@@ -1,22 +1,27 @@
 # Installing and upgrading from published images: design
 
-- **Date:** 2026-12-23
-- **Status:** draft, waiting for the owner's approval. The questions are in §8.
+- **Date:** 2026-12-23, revised the same day with the owner's answers (§8)
+- **Status:** revised draft, waiting for the owner's approval.
 - **Item:** "Published release images" in ROADMAP §0.3. Commit messages start
   with `PI:`.
-- **Decided already:** releases are published as images and the installer
-  pins a version (D-119 item 4). The release workflows are built (D-123,
-  D-126), and the images are public.
+- **Decided already:** releases are published as images (D-119 item 4). The
+  release workflows are built (D-123, D-126), and the images are public.
 - **Why:** today every server builds PDMS from source. That takes several
   minutes, needs more memory and disk than running PDMS does, and means the
   server runs something slightly different from what CI tested and signed.
-  `docker compose pull` can't upgrade a server, because Compose is set to use
-  a locally built image named `pdms:latest`.
 
 ## 1. What changes for an administrator
 
-1. **A new install** from a release tag downloads the images instead of
-   building them:
+1. **Upgrading** is these two commands, in the install directory, when a new
+   release is out:
+
+   ```sh
+   docker compose pull && docker compose up -d --remove-orphans
+   ```
+
+   They download the newest release, back up the database, apply its
+   migrations and restart PDMS. There is no `git` step and no installer run.
+2. **A new install** downloads the images instead of building them:
 
    ```sh
    git clone --branch v0.1.3 https://github.com/wacountyit/pdms.git
@@ -24,160 +29,149 @@
    ./install.sh
    ```
 
-2. **An upgrade** is one command, run in the install directory:
+3. **Nothing upgrades by itself.** Only `docker compose pull` fetches a new
+   version. A restart or a reboot stays on the one already downloaded.
+4. **Building from source is for developers only.** The installer does it on a
+   checkout that isn't a release tag, such as `main`, or with
+   `PDMS_INSTALL_IMAGES=source`. The administrator guides don't offer it.
 
-   ```sh
-   deploy/upgrade.sh 0.1.4
-   ```
-
-   It backs up, switches to that version, downloads the images, applies the
-   database migrations and restarts. With no version, it takes the newest
-   release.
-3. **By hand**, the same upgrade is:
-
-   ```sh
-   deploy/backup/pdms-backup.sh
-   git fetch --tags && git checkout v0.1.4
-   docker compose pull && docker compose up -d --remove-orphans
-   ```
-
-   The `git checkout` is needed: the version is written in
-   `docker-compose.yml`, and a release can also change that file, the
-   installer and the backup scripts. `docker compose pull` alone stays on the
-   version already installed, so a server never changes version by surprise.
-   A release that adds an installer question says so in the changelog;
-   `deploy/upgrade.sh` always asks it.
-4. **Building from source still works.** A checkout that isn't exactly a
-   release tag (such as `main`) builds as today. So does a server that sets
-   `PDMS_INSTALL_IMAGES=source`.
-
-## 2. Where the version is pinned
-
-`docker-compose.yml` names the release it belongs to:
+## 2. Which version a server gets
 
 ```yaml
 x-pdms: &pdms
-  image: ${PDMS_IMAGE:-ghcr.io/wacountyit/pdms:0.1.3}
+  image: ${PDMS_IMAGE:-ghcr.io/wacountyit/pdms:${PDMS_VERSION:-latest}}
 # ...
   ocr:
-    image: ${PDMS_OCR_IMAGE:-ghcr.io/wacountyit/pdms-ocr:0.1.3}
+    image: ${PDMS_OCR_IMAGE:-ghcr.io/wacountyit/pdms-ocr:${PDMS_VERSION:-latest}}
 ```
 
-- The release step that raises the version in `Cargo.toml` raises these two
-  as well. `tools/release/check-version.sh` refuses the tag if they differ.
-- **Why not `latest` or `0.1`:** those tags move. A restart or a rebuilt
-  server could then change version, and run migrations, without anyone
-  deciding to.
-- **Why not in `.env`:** the version would then be separate from the setup
-  files it needs, and one could change without the other.
+- By default a server follows `latest`, which the release workflow moves to
+  each new release. This changes D-119, which had the installer pin a version:
+  with a pin, the two commands in §1 would never find a new release.
+- `PDMS_VERSION=0.1.3` in `.env` holds a server on one version, for going back
+  (§5) or for waiting. Removing the line follows releases again.
+- `latest` must therefore always be safe to install. A bad release is
+  corrected by publishing the next one (RELEASING.md).
 
-## 3. The installer
+## 3. The backup before every upgrade
 
-`install.sh` chooses once per run:
+A new one-shot service, `backup`, runs before `migrate`, which already runs
+before the app and worker.
 
-| Checkout | Images | `.env` |
-|---|---|---|
-| Exactly the release tag for the version in `Cargo.toml`, with no changed files that go into the images | Published: `docker compose pull` | `PDMS_IMAGE` and `PDMS_OCR_IMAGE` are removed, so the pinned ones apply |
-| Anything else | Source: `docker compose build` | Set to `pdms:source` and `pdms-ocr:source` |
+- It runs `pg_dump` from the PostgreSQL image already in use, and writes
+  `backups/before-upgrade/<UTC time>/` in the layout
+  `deploy/backup/pdms-restore.sh` reads.
+- **If the backup fails, the upgrade stops** and the database isn't touched.
+- It covers the database only. An upgrade doesn't change stored files, and the
+  nightly `pdms-backup.sh` covers files, settings and secrets. That nightly
+  backup is still needed: these copies are on the same server.
+- It keeps the newest five and removes older ones it made itself.
+- It does nothing on a new install, where there is no data yet.
+- It also runs when `docker compose up -d` is used without a new version.
+- `PDMS_UPGRADE_BACKUP=no` in `.env` turns it off.
 
-- `PDMS_INSTALL_IMAGES=published` or `source` overrides this. The choice is
-  kept in `.env`, so an upgrade follows it.
-- An image name the administrator set by hand (a private registry, for
-  example) is kept and pulled, never built over.
-- It says which it is doing, and the version, before it starts.
-- If the download fails, it stops with the reason and changes nothing that is
-  running. It doesn't fall back to building, which would hide the problem.
-- The source names differ from the published ones, so a local build can never
-  pass for a release.
+**Tried with Docker Compose on 2026-12-23**, using stand-in services: the
+order holds, and a failed backup or migration leaves the new app not started.
+PDMS is then **down until someone acts**, because Compose has already removed
+the old app container. The guide says how to see the reason
+(`docker compose logs backup migrate`) and how to go back (§5).
 
-## 4. `deploy/upgrade.sh`
+## 4. When a release needs new setup files
 
-Steps, stopping at the first failure:
+`docker compose pull` updates the images but not `docker-compose.yml`,
+`install.sh` or the backup scripts. Most releases don't need those changed.
+For one that does:
 
-1. **Check:** it is a git checkout with no changed tracked files, the version
-   exists as a tag, and it isn't older than the one installed (see §5).
-2. **Show** the installed and new versions and the changelog sections in
-   between, then ask to continue. `--yes` skips the question.
-3. **Back up** with `deploy/backup/pdms-backup.sh`. `--no-backup` skips it,
-   for a server whose backup was just taken.
-4. **Switch** to the tag.
-5. **Run that version's `install.sh`**, which asks about new options only,
-   downloads, migrates and restarts.
-6. **Check** that the app answers and reports the new version. If it doesn't,
-   print the last log lines and the way back (§5).
+- `docker-compose.yml` carries a setup number, passed to PDMS as
+  `PDMS_SETUP_REVISION`. It goes up only when an older file would no longer
+  work.
+- `pdms migrate` stops **before changing the database** if the number is lower
+  than this version needs. It prints what to run:
 
-If downloading fails, PDMS keeps running on the old version; the script
-switches the checkout back.
+  ```sh
+  git fetch --tags && git checkout v0.1.7 && ./install.sh
+  ```
 
-The script reads itself completely before it starts, because step 4 replaces
-the file while it runs.
-
-**Existing servers** built from `main` move over by checking out a release tag
-and running `./install.sh` once. Their data, secrets and settings stay as they
-are. The release must be at least as new as what they run.
+- The changelog's "Upgrading" section says so too.
+- New options must have a default that works without the installer, so this
+  stays rare.
 
 ## 5. Going back a version
 
-D-119 says rolling back means changing the tag. That is true only when the
-newer release had no database migration:
+- **No migration in between:** set `PDMS_VERSION` to the older version in
+  `.env` and run the two commands in §1.
+- **With a migration:** the older version's `migrate` refuses a database that
+  is ahead of it. Set `PDMS_VERSION`, then restore the copy made before the
+  upgrade with `deploy/backup/pdms-restore.sh`. Anything entered since the
+  upgrade is lost.
 
-- **No migration in between:** check out the older tag and run the by-hand
-  commands in §1.
-- **With a migration:** the older version's `migrate` step refuses a database
-  that is ahead of it, so the app doesn't start. Check out the older tag and
-  restore the backup from before the upgrade
-  (`deploy/backup/pdms-restore.sh`). Anything entered since then is lost.
+The changelog says which releases have migrations.
 
-The changelog already says which releases have migrations. The script refuses
-to go to an older version and points to this section of the admin guide.
+## 6. The installer
 
-## 6. Security
+| Checkout | What it does |
+|---|---|
+| A release tag | Downloads the images. Removes source image names a developer build left in `.env` |
+| Anything else | Builds, as `pdms:source` and `pdms-ocr:source`, so a local build can't pass for a release |
 
-- Images are downloaded over HTTPS from the GitHub container registry, and
-  need no sign-in.
-- Each is signed by the release workflow (D-126). If `cosign` is installed,
-  the installer checks the signature of the exact image it downloaded and
-  stops if the check fails. Without `cosign` it says the signature was not
-  checked and goes on (§8, question 2).
-- The server needs outbound HTTPS to `ghcr.io` and
-  `pkg-containers.githubusercontent.com`. It no longer needs the Rust crate
-  registry.
+- It says which it is doing before it starts.
+- An image name set by hand (such as a private registry) is kept and pulled.
+- If the download fails, it stops and says why. It doesn't build instead.
+- **Existing servers** built from `main` check out a release tag at least as
+  new as what they run, and run `./install.sh` once. Their data, secrets and
+  settings stay. From then on they use the two commands.
+
+## 7. Signatures
+
+- Each image is signed by the release workflow (D-126).
+- When `cosign` is installed, the installer checks the images it downloaded
+  and stops if the check fails. Without `cosign`, it says they were not
+  checked and goes on.
+- **`docker compose pull` can't check signatures itself.** For upgrades, a new
+  script does it, as an optional step between the two commands:
+
+  ```sh
+  docker compose pull
+  deploy/verify-images.sh
+  docker compose up -d --remove-orphans
+  ```
+
+- Images come over HTTPS from `ghcr.io` and
+  `pkg-containers.githubusercontent.com`, which the server must be able to
+  reach.
 - `docker compose pull` also refreshes PostgreSQL 16, Caddy and ClamAV within
-  the versions `docker-compose.yml` names. That brings in their fixes and
-  restarts them.
+  the versions `docker-compose.yml` names, which brings in their fixes.
 
-## 7. Files, tests and documents
+## 8. The owner's answers (2026-12-23)
 
-- **Changed:** `docker-compose.yml`, `install.sh`,
-  `tools/release/check-version.sh`. **New:** `deploy/upgrade.sh`.
-- **No** migration, Rust code or admin page changes.
-- **Tests**, in the installer check CI already runs
-  (`tools/ci/install-admin-check.sh`, with its stand-in `docker`):
-  1. A release tag pulls and never builds.
-  2. An untagged checkout builds and never pulls PDMS images.
-  3. Each override wins, and a hand-set image name is kept.
-  4. Moving from source to a tag removes the source image names.
-  5. A failed download stops before anything is restarted.
-  6. The upgrade backs up before it switches, and refuses changed files, an
-     unknown version and an older version.
-  7. `check-version.sh` refuses a tag when the Compose file names another
-     version.
-- **By hand, before go-live:** on the test server, install one release,
-  upgrade to the next, then go back by restoring the backup.
-- **Documents:** ADMIN_GUIDE sections 1 and 12, BACKUP.md (images are
-  downloaded, not rebuilt), RELEASING.md, README, CHANGELOG, ROADMAP, and a new
-  decision that corrects D-119 on rolling back.
+1. **Back up before every upgrade:** yes.
+2. **Check signatures:** yes, once `cosign` is installed; it isn't required.
+3. **Building from source:** for developers only. Everyone else runs only
+   `docker compose pull && docker compose up -d --remove-orphans` when a new
+   release is available.
+
+Answer 3 replaced the first draft's pinned version, `git checkout` and
+`deploy/upgrade.sh`.
+
+## 9. Files, tests and documents
+
+- **Changed:** `docker-compose.yml`, `install.sh`, `pdms migrate` (the setup
+  number), `deploy/backup/pdms-restore.sh` if it needs it. **New:** the
+  `backup` service's script and `deploy/verify-images.sh`.
+- **No** database migration or admin page change.
+- **Installer check in CI**, with its stand-in `docker`: a release tag pulls
+  and never builds; another checkout builds; a hand-set image is kept; moving
+  from source to a release clears the source names; a failed download stops.
+- **A new CI check with real containers:** install, add data, upgrade with the
+  two commands, and confirm the backup exists and restores. Then a failing
+  backup, which must leave the database unchanged.
+- **Rust tests:** `migrate` refuses an old setup number without touching the
+  database.
+- **By hand, before go-live:** on the test server, upgrade from one release to
+  the next, then go back.
+- **Documents:** ADMIN_GUIDE sections 1 and 12, BACKUP.md, RELEASING.md,
+  README, CONTRIBUTING (building from source), CHANGELOG, ROADMAP, and a new
+  decision that changes D-119 on pinning and going back.
 
 **Not included:** automatic upgrades, an upgrade button in PDMS, images for
 ARM servers, and servers with no internet access.
-
-## 8. Questions for the owner
-
-1. **Should `deploy/upgrade.sh` always take a backup, unless told not to?**
-   Recommended: yes. After a migration, the backup is the only way back.
-2. **Should checking the signature be required?** Recommended: no. Check it
-   when `cosign` is installed. Requiring it adds a tool to install on every
-   server.
-3. **Should plain `git pull && ./install.sh` on `main` keep building from
-   source?** Recommended: yes, for development, with the guides telling
-   servers to use release tags.
