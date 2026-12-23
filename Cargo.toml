@@ -26,7 +26,7 @@ pdms-web = { path = "crates/pdms-web" }
 pdms-testkit = { path = "crates/pdms-testkit" }
 pdms-storage = { path = "crates/pdms-storage" }
 
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 anyhow = "1"
 argon2 = { version = "0.5", features = ["std"] }
 askama = "0.16"
