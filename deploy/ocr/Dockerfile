@@ -6,7 +6,7 @@
 # program wrapping Tesseract, so this sidecar is a small Python script in the
 # official OCRmyPDF image. PDMS talks to it only over HTTP (`POST /ocr`) and
 # runs normally without it.
-FROM jbarlow83/ocrmypdf:v17.12.1
+FROM jbarlow83/ocrmypdf:v17.15.1
 # The wrapper script is AGPL-3.0-or-later; OCRmyPDF (MPL-2.0), Tesseract (Apache-2.0),
 # and Ghostscript (AGPL-3.0) keep their own licenses.
 LABEL org.opencontainers.image.title="PDMS OCR sidecar" \
