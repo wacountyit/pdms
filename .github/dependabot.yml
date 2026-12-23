@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 PDMS contributors
+#
+# Dependency updates arrive as pull requests, minor ones together. They are
+# the one exception to working directly on main (CLAUDE.md, "Working in
+# turns"). Actions are pinned to commits, and this is what moves the pins.
+#
+# Not covered, so update by hand: the images in docker-compose.yml (a new
+# PostgreSQL major version needs a data migration), and the Rust version,
+# which must be the same in Dockerfile and release.yml.
+
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: [/, /deploy/ocr]
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: rust

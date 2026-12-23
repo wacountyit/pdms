@@ -18,8 +18,8 @@ Last updated 2026-12-21.
 
 ### 0.1 Done
 
-- **Original phases 0–5:** built and tested (see the Status table in the
-  README).
+- **Original phases 0–5:** built and tested. The README lists the features and
+  [ARCHITECTURE.md](ARCHITECTURE.md) describes them.
   - At commit `cbc9c70`, `cargo fmt --check` and `cargo clippy -D warnings`
     are clean, and `cargo test --workspace` gives 228 passed, 0 failed, and
     2 ignored.
@@ -627,7 +627,7 @@ Ordered by likely value; adjust after the pilot. Where these overlap the sub-pro
 
 ## 6. Making changes
 
-- **Code:** Rust workspace; see README "Develop". Before handing over a change: `cargo fmt --all`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace`, and after query or migration changes `cargo sqlx prepare --workspace -- --all-targets`.
+- **Code:** Rust workspace; see [CONTRIBUTING.md](../CONTRIBUTING.md) "Develop". Before handing over a change: `cargo fmt --all`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace`, and after query or migration changes `cargo sqlx prepare --workspace -- --all-targets`.
 - **Database changes:** add a new migration file; never edit one that has been pushed to `main`. Pull first, then take the next number after the highest in `migrations/`. On 2026-12-17, `main` ends at `0016`, so the next is `0017`.
 - **Decisions:** record anything a future maintainer would ask "why?" about in `docs/DECISIONS.md`. Pull first, then take the next number after the highest there. On 2026-12-17, `main` ends at D-123, so the next is D-124.
 - **Working with Claude:** [`CLAUDE.md`](../CLAUDE.md) at the repository root has these rules and the commands in one place.

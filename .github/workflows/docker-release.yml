@@ -7,12 +7,13 @@
 #   ghcr.io/wacountyit/pdms:1.2.3      and :1.2, :latest
 #   ghcr.io/wacountyit/pdms-ocr:1.2.3  and :1.2, :latest
 #
-# Tag only a commit whose CI run passed (docs/RELEASING.md). The tag must
-# match Cargo.toml and have a CHANGELOG.md section (tools/release/check-version.sh).
+# It publishes only if CI passed on the commit (tools/release/check-ci.sh), and
+# the tag matches Cargo.toml and has a CHANGELOG.md section
+# (tools/release/check-version.sh). Each image is signed.
 #
 # Actions are pinned to a commit, with the version in a comment, because this
-# workflow can publish: a moved version tag can't change what it runs. Update
-# a pin by replacing both the commit and the comment.
+# workflow can publish: a moved version tag can't change what it runs.
+# Dependabot updates both.
 
 name: Docker release
 
@@ -22,16 +23,38 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: docker-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  check:
+    # A tag push doesn't start CI, so make sure it passed on this commit.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Check the tag against Cargo.toml and CHANGELOG.md
+        run: tools/release/check-version.sh "$GITHUB_REF_NAME"
+
+      - name: Check that CI passed on this commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: tools/release/check-ci.sh
+
   image:
+    needs: check
     name: ${{ matrix.image }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      # Signs as this workflow, so there is no key to keep or leak.
+      id-token: write
     strategy:
       fail-fast: true
       matrix:
@@ -44,9 +67,6 @@ jobs:
             file: deploy/ocr/Dockerfile
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Check the tag against Cargo.toml and CHANGELOG.md
-        run: tools/release/check-version.sh "$GITHUB_REF_NAME"
 
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
@@ -88,3 +108,11 @@ jobs:
           image="ghcr.io/${{ github.repository_owner }}/pdms@${{ steps.build.outputs.digest }}"
           docker run --rm "$image" --version | tee version.txt
           grep -q "${GITHUB_REF_NAME#v}" version.txt
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # By digest, so the signature is for exactly what was just pushed.
+      - name: Sign the image
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}@${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE"

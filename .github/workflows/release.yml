@@ -2,13 +2,15 @@
 # Copyright (C) 2026 PDMS contributors
 #
 # Creates the GitHub release when a release tag (v1.2.3) is pushed: the Linux
-# binary with its licenses and example configuration, SHA256SUMS, and that
-# version's CHANGELOG.md section as the notes. The images are published by
-# docker-release.yml. Steps for a release: docs/RELEASING.md.
+# binary with its licenses and example configuration, a list of the Rust
+# crates in it (SBOM), signed SHA256SUMS, and that version's CHANGELOG.md
+# section as the notes. It publishes only if CI passed on the commit. The
+# images are published by docker-release.yml. Steps for a release:
+# docs/RELEASING.md.
 #
 # Actions are pinned to a commit, with the version in a comment, because this
-# workflow can publish: a moved version tag can't change what it runs. Update
-# a pin by replacing both the commit and the comment.
+# workflow can publish: a moved version tag can't change what it runs.
+# Dependabot updates both.
 
 name: Release
 
@@ -24,7 +26,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    # A tag push doesn't start CI, so make sure it passed on this commit.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Check the tag against Cargo.toml and CHANGELOG.md
+        run: tools/release/check-version.sh "$GITHUB_REF_NAME"
+
+      - name: Check that CI passed on this commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: tools/release/check-ci.sh
+
   build:
+    needs: check
     runs-on: ubuntu-latest
     # The same toolchain and Debian release as the Docker image, so the binary
     # needs no newer C library than Debian 12 has.
@@ -37,9 +57,6 @@ jobs:
       CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Check the tag against Cargo.toml and CHANGELOG.md
-        run: tools/release/check-version.sh "$GITHUB_REF_NAME"
 
       - name: Build
         run: cargo build --release --locked -p pdms
@@ -67,6 +84,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # Signs as this workflow, so there is no key to keep or leak.
+      id-token: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -74,6 +93,27 @@ jobs:
         with:
           name: dist
           path: dist
+
+      # Cargo.lock on its own, so the list holds only the Rust crates.
+      - run: mkdir sbom-source && cp Cargo.lock sbom-source/
+
+      - name: List the crates (SBOM)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: sbom-source
+          format: spdx-json
+          output-file: dist/pdms.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # The signature on SHA256SUMS covers every file listed in it.
+      - name: Checksums and signature
+        working-directory: dist
+        run: |
+          sha256sum -- *.tar.gz *.spdx.json > SHA256SUMS
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
 
       - name: Create the release
         env:
@@ -87,11 +127,10 @@ jobs:
           **Images:** \`ghcr.io/${{ github.repository_owner }}/pdms:${version}\` and \`ghcr.io/${{ github.repository_owner }}/pdms-ocr:${version}\`.
           Upgrade with a backup first, then \`git pull && ./install.sh\` (docs/ADMIN_GUIDE.md, "Operations").
           EOF
-          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS)
           # Until 1.0, releases are marked as pre-releases.
           prerelease=()
           [[ $version == 0.* ]] && prerelease=(--prerelease)
-          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" dist/* \
             --verify-tag \
             --title "PDMS $version" \
             --notes-file notes.md \

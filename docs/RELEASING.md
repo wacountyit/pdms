@@ -5,12 +5,14 @@ passed. Pushing the tag starts two workflows:
 
 | Workflow | What it publishes |
 |---|---|
-| [`release.yml`](../.github/workflows/release.yml) | A GitHub release named "PDMS 0.1.1": the Linux binary (`pdms-0.1.1-x86_64-linux.tar.gz`, with the licenses, README, CHANGELOG, SECURITY.md and `config/pdms.example.toml`), `SHA256SUMS`, and the version's CHANGELOG section as the notes. Until 1.0 it is marked as a pre-release. |
-| [`docker-release.yml`](../.github/workflows/docker-release.yml) | `ghcr.io/wacountyit/pdms` and `ghcr.io/wacountyit/pdms-ocr`, tagged `0.1.1`, `0.1` and `latest`, each with a software bill of materials (SBOM) and build provenance. |
+| [`release.yml`](../.github/workflows/release.yml) | A GitHub release named "PDMS 0.1.1": the Linux binary (`pdms-0.1.1-x86_64-linux.tar.gz`, with the licenses, README, CHANGELOG, SECURITY.md and `config/pdms.example.toml`), a list of the Rust crates in it (`pdms.spdx.json`, an SBOM), `SHA256SUMS` with its signature (`SHA256SUMS.sigstore.json`), and the version's CHANGELOG section as the notes. Until 1.0 it is marked as a pre-release. |
+| [`docker-release.yml`](../.github/workflows/docker-release.yml) | `ghcr.io/wacountyit/pdms` and `ghcr.io/wacountyit/pdms-ocr`, tagged `0.1.1`, `0.1` and `latest`, each with a software bill of materials (SBOM), build provenance and a signature. |
 
-Both refuse to publish unless the tag matches the version in `Cargo.toml` and
-`Cargo.lock` and `CHANGELOG.md` has a section for it
-(`tools/release/check-version.sh`).
+Both refuse to publish unless:
+
+- the tag matches the version in `Cargo.toml` and `Cargo.lock`, and
+  `CHANGELOG.md` has a section for it (`tools/release/check-version.sh`);
+- CI passed on `main` for the tagged commit (`tools/release/check-ci.sh`).
 
 ## Version numbers
 
@@ -38,8 +40,8 @@ Both refuse to publish unless the tag matches the version in `Cargo.toml` and
    git push origin main
    ```
 
-6. **Wait for CI to pass** on that commit, and try anything the changelog
-   says needs checking by hand.
+6. **Wait for CI to pass** on that commit (`tools/release/check-ci.sh` says
+   `ok`), and try anything the changelog says needs checking by hand.
 7. **Tag and push the tag:**
 
    ```sh
@@ -63,14 +65,44 @@ Both refuse to publish unless the tag matches the version in `Cargo.toml` and
 
 ## Updating the workflows' actions
 
-The release and audit workflows pin each GitHub action to a commit, with its
-version in a comment (`uses: docker/login-action@<commit> # v3.7.0`), so a
-moved version tag can't change what a release runs. To update one, take the
-commit of the new version from the action's Releases page and replace both
-the commit and the comment.
+The workflows pin each GitHub action to a commit, with its version in a
+comment (`uses: docker/login-action@<commit> # v3.7.0`), so a moved version
+tag can't change what a release runs. Dependabot opens a pull request each
+week with the new commits and comments. Merge it once CI passes. CI doesn't
+run the release workflows, so watch the next release after merging one that
+changes them.
+
+Dependabot also proposes Rust crate and Docker base image updates
+(`.github/dependabot.yml`). Update the images in `docker-compose.yml` and the
+Rust version (in `Dockerfile` and `release.yml` together) by hand.
+
+## Checking a signature
+
+Releases after 0.1.1 are signed by the workflow that built them, with no key
+to keep. With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)
+installed, check the downloaded files of a release (here 0.1.2):
+
+```sh
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity https://github.com/wacountyit/pdms/.github/workflows/release.yml@refs/tags/v0.1.2 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  SHA256SUMS
+sha256sum -c SHA256SUMS
+```
+
+and an image:
+
+```sh
+cosign verify \
+  --certificate-identity https://github.com/wacountyit/pdms/.github/workflows/docker-release.yml@refs/tags/v0.1.2 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/wacountyit/pdms:0.1.2
+```
 
 ## If something goes wrong
 
+- **CI had not finished when you tagged:** once it passes, choose **Re-run
+  failed jobs** on both release workflows. The tag can stay.
 - **A workflow failed before publishing** (for example, the version check):
   fix it on `main`, delete the tag (`git tag -d v0.1.1` and
   `git push origin :refs/tags/v0.1.1`), and tag again.

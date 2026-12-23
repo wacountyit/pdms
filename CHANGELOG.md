@@ -57,10 +57,14 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
   and resumed, or cancelled before it starts. Each document is created as the
   administrator who pressed Import, so they need the Create permission in
   each row's department.
+- Releases and their images are signed, and a release lists the Rust crates in
+  the binary (`pdms.spdx.json`). [docs/RELEASING.md](docs/RELEASING.md) shows
+  how to check a signature.
 - Pickers show "Name (username)" for an account without an email address, and
   the user search also matches usernames.
 
 ### Changed
+- A release is published only if CI passed on its commit.
 - `pdms create-admin` resets the account with the given username first, then
   by email. A username and an email of two different accounts stop it with
   nothing changed.

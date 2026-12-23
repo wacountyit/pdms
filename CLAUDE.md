@@ -6,7 +6,7 @@ binary and Docker images are named `pdms` too. It is a Rust 2024 workspace:
 - PostgreSQL holds the data, through SQLx;
 - a separate worker process runs jobs.
 
-The README ("Layout") describes each crate.
+CONTRIBUTING.md ("Layout") describes each crate.
 
 ## Start here
 
@@ -56,7 +56,8 @@ other's work. The owner (GitHub `@wc-sstevens`) follows them too.
 PDMS is not in production yet, so there are no feature branches or pull
 requests: you commit to `main` and push. CI runs on every push to `main`.
 Taking turns, claiming work, and pushing often are what keep the two of you
-from colliding.
+from colliding. The one exception is Dependabot: its dependency updates arrive
+as pull requests, which either person can merge once CI passes.
 
 - **Before your first session:** you need Write access to `wacountyit/pdms`
   (ask the owner), and `gh auth login`. Commit under your own git identity;
@@ -152,10 +153,10 @@ from colliding.
 
 ## Commands
 
-- **Setup:** README "Develop" covers the dev database container, environment
+- **Setup:** CONTRIBUTING.md "Develop" covers the dev database container, environment
   variables, `migrate`, `seed-demo` and `serve --with-worker`. The demo
   accounts and their password are listed there too.
-- **Tests:** README "Tests". The fastest local setup reuses the dev database
+- **Tests:** CONTRIBUTING.md "Tests". The fastest local setup reuses the dev database
   server through `PDMS_TEST_DATABASE_URL`, and each test still gets a fresh
   database.
 - **SQLx CLI**, needed for migrations and the offline metadata:
@@ -192,6 +193,7 @@ from colliding.
   - ROADMAP §0.3 status;
   - DECISIONS;
   - ADMIN_GUIDE, whenever an admin would do something differently;
-  - README and ARCHITECTURE, when behaviour or structure changes.
+  - README, CONTRIBUTING and ARCHITECTURE, when behaviour or structure
+    changes. Keep the README short: details go in the other docs.
 - **Writing style:** docs are for county IT administrators. Use plain
   language and concrete steps, and say why a rule exists.
