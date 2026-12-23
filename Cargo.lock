@@ -3245,7 +3245,7 @@ dependencies = [
 
 [[package]]
 name = "pdms"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -3266,7 +3266,7 @@ dependencies = [
 
 [[package]]
 name = "pdms-audit"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "futures-util",
@@ -3285,7 +3285,7 @@ dependencies = [
 
 [[package]]
 name = "pdms-authz"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "proptest",
@@ -3296,7 +3296,7 @@ dependencies = [
 
 [[package]]
 name = "pdms-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "aes-gcm 0.11.1",
  "argon2",
@@ -3350,7 +3350,7 @@ dependencies = [
 
 [[package]]
 name = "pdms-storage"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "bytes",
@@ -3370,7 +3370,7 @@ dependencies = [
 
 [[package]]
 name = "pdms-testkit"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "sqlx",
  "testcontainers",
@@ -3380,7 +3380,7 @@ dependencies = [
 
 [[package]]
 name = "pdms-web"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "askama",
  "axum",

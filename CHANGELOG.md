@@ -11,11 +11,16 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-23
+
 ### Upgrading
-- Nothing to do. Existing accounts keep their email addresses.
-- Migration `0018` adds two columns to documents for the bulk import; run
-  `pdms migrate` as usual (`./install.sh` does).
-- Migration `0019` adds the tables for imports started on the Import page. Their files wait in a new folder, `storage.import_path` (default
+- Run `git pull && ./install.sh` as usual, after a backup. It applies three
+  database migrations (`0017` to `0019`). Nothing to set up.
+- Migration `0017` lets an account have no email address. Existing accounts
+  keep theirs.
+- Migration `0018` adds two columns to documents for the bulk import.
+- Migration `0019` adds the tables for imports started on the Import page.
+  Their files wait in a new folder, `storage.import_path` (default
   `data/import`; `/var/lib/pdms/import` in the Docker image), until the import
   finishes. Like the spool, the backup leaves it out. The new `[import]`
   settings limit an import to 2,000 files and 5 GB by default
