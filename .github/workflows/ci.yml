@@ -74,12 +74,13 @@ jobs:
       - run: cargo sqlx prepare --workspace --check -- --all-targets
 
   install-check:
-    # How install.sh creates the first administrator, with a stand-in docker
-    # command: no build, database or network needed.
+    # How install.sh creates the first administrator and chooses its images,
+    # with a stand-in docker command: no build, database or network needed.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash tools/ci/install-admin-check.sh
+      - run: bash tools/ci/install-images-check.sh
 
   docker:
     runs-on: ubuntu-latest
@@ -87,3 +88,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -t pdms:ci .
       - run: docker run --rm pdms:ci --version
+      # Installs a published release, upgrades it to this image, and restores
+      # the backup made on the way.
+      - run: bash tools/ci/upgrade-check.sh pdms:ci

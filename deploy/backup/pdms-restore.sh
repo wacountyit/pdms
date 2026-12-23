@@ -32,6 +32,9 @@ if [[ ! -s secrets/pdms_secret_key || ! -f config/pdms.toml ]]; then
   tar -xf "$src/config-secrets.tar"
 fi
 
+# Made here so that it belongs to you, not to Docker (the `backup` service uses it).
+mkdir -p backups/before-upgrade
+
 echo "Stopping the app and worker..."
 compose stop app worker >/dev/null 2>&1 || true
 compose up -d postgres

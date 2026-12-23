@@ -3,7 +3,7 @@
 # Copyright (C) 2026 PDMS contributors
 #
 # Checks that a release tag (v1.2.3) matches the workspace version in
-# Cargo.toml and that CHANGELOG.md has a section for it. Run it before you tag;
+# Cargo.toml and the install steps, and that CHANGELOG.md has a section for it. Run it before you tag;
 # the release workflows run it too, and refuse to publish if it fails.
 #
 #   tools/release/check-version.sh v0.1.1
@@ -27,4 +27,10 @@ if ! grep -q "name = \"pdms\"" Cargo.lock || ! awk -v v="$version" '/^name = "pd
     echo "error: Cargo.lock still has another pdms version; run cargo update --workspace" >&2
     exit 1
 fi
-echo "ok: $tag matches Cargo.toml, Cargo.lock and CHANGELOG.md"
+for doc in README.md docs/ADMIN_GUIDE.md; do
+    if ! grep -qF "git clone --branch $tag " "$doc"; then
+        echo "error: $doc tells people to install another version; change its git clone line to $tag" >&2
+        exit 1
+    fi
+done
+echo "ok: $tag matches Cargo.toml, Cargo.lock, CHANGELOG.md and the install steps"

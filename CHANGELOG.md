@@ -11,6 +11,20 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
 
 ## [Unreleased]
 
+### Upgrading
+- **PDMS is now downloaded instead of built on the server.** Move over once,
+  after a backup: `git fetch --tags && git checkout v0.1.3 && ./install.sh`.
+  Data, settings and secrets stay. From then on, an upgrade is only
+  `docker compose pull && docker compose up -d --remove-orphans`.
+
+### Added
+- Every upgrade copies the database to `backups/before-upgrade/` first, and
+  stops if it can't. The nightly backup is still needed.
+- `PDMS_VERSION` in `.env` keeps a server on one version.
+- `deploy/verify-images.sh` checks that the downloaded images were signed by
+  the PDMS release workflow. The installer does it too when `cosign` is
+  installed.
+
 ### Changed
 - Updated the libraries PDMS uses for random numbers, certificate keys, text
   encoding and recognizing file types. Which files can be uploaded stays the

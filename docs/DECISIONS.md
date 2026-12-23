@@ -1423,6 +1423,25 @@ How a department's existing documents come into PDMS
   `docker-compose.yml` stay manual: a new PostgreSQL major version needs a
   data migration.
 
+### D-127 Servers run the published images and follow the newest release — Accepted (2026-12-23)
+Changes D-119 item 4, which had the installer pin a version
+([spec](superpowers/specs/2026-12-23-published-images-design.md)).
+
+- **The whole upgrade is** `docker compose pull && docker compose up -d --remove-orphans`.
+  The images default to `latest`; a pinned version would never find a new
+  release. Nothing upgrades until someone runs `pull`, and `PDMS_VERSION` in
+  `.env` holds a version.
+- **The database is copied first,** by a `backup` service that `migrate` waits
+  for. If it fails, the upgrade stops. One copy is kept for each of the last
+  five database versions.
+- **Going back** is not only a change of tag, as D-119 said: after a migration
+  it also means restoring that copy.
+- **Signatures** are checked by the installer when `cosign` is installed, and
+  by `deploy/verify-images.sh`. `cosign` isn't required.
+- **Setup files have a number,** so an image never migrates a database under a
+  `docker-compose.yml` it can't work with (RELEASING.md, "Setup files").
+- **Building from source** is for developers only.
+
 ## Open questions (configurable defaults; not blocking)
 
 | Question | Default chosen |

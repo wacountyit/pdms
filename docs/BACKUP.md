@@ -18,7 +18,7 @@ restore is complete with `verify-integrity`.
 Not needed: the `spool/` directory (uploads in progress), the `import/`
 directory (files waiting for an import on the Import page; add them again if
 needed), the `clamdb`
-volume (virus definitions, downloaded again), container images (rebuilt), and
+volume (virus definitions, downloaded again), container images (downloaded again), and
 the job queue's finished rows (they are inside the database anyway).
 
 **Consistency rule: database first, then files.** PDMS never modifies or
@@ -58,6 +58,19 @@ The system keeps running. The script writes:
 Run it daily at least. Keep enough copies for your retention policy; audit
 entries and documents are never purged by the application, so every backup is
 a complete history up to its time.
+
+### The copy made before an upgrade
+
+Each upgrade first copies the database to
+`backups/before-upgrade/<UTC time>-schema<N>/`, where `N` is the database
+version. If that fails, the upgrade stops. PDMS keeps the newest copy for each
+of the last five database versions, so running `docker compose up` again
+doesn't replace the copy you would go back to.
+
+It is for undoing an upgrade (ADMIN_GUIDE, "Upgrading") and **doesn't replace
+the backup above**: it has no files, settings or secrets, and it is on the same
+server. `PDMS_UPGRADE_BACKUP=no` in `.env` turns it off; do that only if you
+always take another backup first.
 
 ### With an enterprise backup system
 

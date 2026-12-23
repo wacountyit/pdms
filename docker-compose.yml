@@ -3,7 +3,12 @@
 # PDMS deployment. Run ./install.sh first: it creates .env (ports, profiles),
 # config/pdms.toml, and secrets/.
 #
+# Upgrade to the newest release:
+#   docker compose pull && docker compose up -d --remove-orphans
+#
 #   postgres  database (data in the `pgdata` volume)
+#   backup    one-shot copy of the database, runs before migrate
+#             (backups/before-upgrade/; docs/BACKUP.md)
 #   migrate   one-shot schema migration, runs before app and worker
 #   app       web server, published on PDMS_HTTP_BIND (.env; default 127.0.0.1:8080)
 #   worker    background jobs: reminder planning every 15 minutes, email
@@ -26,7 +31,10 @@
 name: pdms
 
 x-pdms: &pdms
-  image: ${PDMS_IMAGE:-pdms:latest}
+  # The newest release, or the one PDMS_VERSION names in .env. Only
+  # `docker compose pull` fetches a newer one. install.sh sets PDMS_IMAGE when
+  # it builds from source.
+  image: ${PDMS_IMAGE:-ghcr.io/wacountyit/pdms:${PDMS_VERSION:-latest}}
   restart: unless-stopped
   read_only: true
   security_opt: ["no-new-privileges:true"]
@@ -60,6 +68,21 @@ services:
       timeout: 5s
       retries: 30
 
+  backup:
+    image: postgres:16-alpine
+    restart: "no"
+    entrypoint: ["/bin/sh", "/pdms/before-upgrade.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PDMS_UPGRADE_BACKUP: ${PDMS_UPGRADE_BACKUP:-yes}
+    secrets: [pg_superuser_password]
+    volumes:
+      - ./deploy/backup/before-upgrade.sh:/pdms/before-upgrade.sh:ro
+      - ./backups/before-upgrade:/backups
+    depends_on:
+      postgres: { condition: service_healthy }
+
   migrate:
     <<: *pdms
     build: .
@@ -68,9 +91,13 @@ services:
     environment:
       <<: *pdms-env
       PDMS_DATABASE__OWNER_URL_FILE: /run/secrets/db_owner_url
+      # Goes up only when an older copy of this file would no longer work with
+      # the image (SETUP_REVISION in crates/pdms/src/main.rs; docs/RELEASING.md).
+      SETUP_REVISION: "1"
     secrets: [db_app_url, db_owner_url, pdms_secret_key, oidc_client_secret, smtp_password, graph_certificate]
     depends_on:
       postgres: { condition: service_healthy }
+      backup: { condition: service_completed_successfully }
 
   app:
     <<: *pdms
@@ -99,7 +126,7 @@ services:
 
   ocr:
     build: ./deploy/ocr
-    image: ${PDMS_OCR_IMAGE:-pdms-ocr:latest}
+    image: ${PDMS_OCR_IMAGE:-ghcr.io/wacountyit/pdms-ocr:${PDMS_VERSION:-latest}}
     profiles: ["ocr"]
     restart: unless-stopped
     read_only: true

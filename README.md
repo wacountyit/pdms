@@ -47,7 +47,7 @@ and [known gaps](docs/ROADMAP.md#4-known-gaps-honest-list).
 You need Linux with Docker Engine, the Docker Compose plugin, and `openssl`.
 
 ```sh
-git clone https://github.com/wacountyit/pdms.git
+git clone --branch v0.1.2 https://github.com/wacountyit/pdms.git
 cd pdms
 ./install.sh
 ```
@@ -63,8 +63,14 @@ password and authenticator secret are shown once, so save them.
 3. [Schedule backups](docs/BACKUP.md).
 4. Work through the [go-live checklist](docs/ROADMAP.md#3-go-live-checklist).
 
-To upgrade, back up first, then run `git pull && ./install.sh`. To change one part later, or to
-install unattended, see `./install.sh --help`.
+**Upgrade** when a new release is out (from 0.1.3 on; [details](docs/ADMIN_GUIDE.md#upgrading)):
+
+```sh
+docker compose pull && docker compose up -d --remove-orphans
+```
+
+This backs up the database first. To change one part later, or to install unattended, see
+`./install.sh --help`.
 
 ## Documentation
 

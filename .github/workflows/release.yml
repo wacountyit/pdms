@@ -125,7 +125,7 @@ jobs:
 
           ---
           **Images:** \`ghcr.io/${{ github.repository_owner }}/pdms:${version}\` and \`ghcr.io/${{ github.repository_owner }}/pdms-ocr:${version}\`.
-          Upgrade with a backup first, then \`git pull && ./install.sh\` (docs/ADMIN_GUIDE.md, "Operations").
+          Upgrade with \`docker compose pull && docker compose up -d --remove-orphans\` (docs/ADMIN_GUIDE.md, "Upgrading").
           EOF
           # Until 1.0, releases are marked as pre-releases.
           prerelease=()

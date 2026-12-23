@@ -9,11 +9,16 @@ operations. It grows with each phase.
 On a Linux host with Docker Engine, the Docker Compose plugin, and `openssl`:
 
 ```sh
+git clone --branch v0.1.2 https://github.com/wacountyit/pdms.git   # the newest release
+cd pdms
 ./install.sh
 ```
 
-All questions come first; then the build and start run unattended (the first
-build takes several minutes).
+All questions come first; then PDMS is downloaded and started. The server
+needs outbound HTTPS to `ghcr.io` and `pkg-containers.githubusercontent.com`
+(PDMS) and to Docker Hub (PostgreSQL and the optional containers). If
+[cosign](https://docs.sigstore.dev/cosign/) is installed, the installer also
+checks that the PDMS images were signed by the PDMS release workflow.
 
 | Step | What it asks and does |
 |---|---|
@@ -1482,7 +1487,54 @@ numbers, and investigate.
 | Validate configuration | `docker compose run --rm app check-config` (secrets redacted) |
 | Verify files and audit chain | `docker compose run --rm app verify-integrity` (exit code 2 on problems; see BACKUP.md) |
 | Back up / restore | `deploy/backup/pdms-backup.sh`, `deploy/backup/pdms-restore.sh` (see BACKUP.md) |
-| Upgrade | `git pull && ./install.sh`. The installer keeps your settings and secrets, asks only about new options, rebuilds, applies database migrations (the `migrate` service runs before `app` and `worker`; the app refuses to start against an outdated schema), and restarts what changed. Back up first. |
+| Upgrade | `docker compose pull && docker compose up -d --remove-orphans`: see "Upgrading" below |
+
+### Upgrading
+
+When a new release is out, read its "Upgrading" notes, then run this in the
+install directory:
+
+```sh
+docker compose pull && docker compose up -d --remove-orphans
+```
+
+It downloads the newest release, copies the database to
+`backups/before-upgrade/`, applies the database migrations, and restarts what
+changed. PDMS is unavailable for a short time while it restarts. Nothing
+upgrades by itself: only `docker compose pull` fetches a new version.
+
+- **It doesn't replace the nightly backup.** The copy holds the database only,
+  and it is on the same server (BACKUP.md).
+- **To check the signatures too** (needs `cosign`), run
+  `deploy/verify-images.sh` between the two commands.
+- **To stay on one version,** add `PDMS_VERSION=0.1.3` to `.env`. Remove the
+  line to follow new releases again.
+- **From 0.1.2 or earlier,** which were built on the server: back up, then run
+  `git fetch --tags && git checkout v0.1.3 && ./install.sh` once. Data,
+  settings and secrets stay. After that, use the two commands.
+
+**If PDMS doesn't come back,** the backup or a migration failed, and the new
+version was not started. `docker compose logs backup migrate` says why:
+
+| It says | Do this |
+|---|---|
+| `needs newer setup files` | Run the command it prints. The database was not changed |
+| No space left, or another backup error | Fix the cause and run `docker compose up -d` again. The database was not changed |
+| A migration failed | Go back, as below, and report it |
+
+**Going back to the version before:**
+
+1. Set `PDMS_VERSION` in `.env` to the older version, then run
+   `docker compose pull`.
+2. If the changelog lists no database migration since that version, run
+   `docker compose up -d --remove-orphans`. That's all.
+3. If it does, the older version can't use the newer database. Restore the
+   copy made before the upgrade. **Anything entered since then is lost:**
+
+   ```sh
+   ls backups/before-upgrade/
+   deploy/backup/pdms-restore.sh backups/before-upgrade/<the copy>
+   ```
 
 ### Background jobs
 

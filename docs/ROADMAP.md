@@ -334,7 +334,7 @@ taken up.
 | H0 | **Hotfixes from the 2026-12-17 review** | Dependency updates and `cargo audit` in CI; review tasks completed twice; deletion and retention changes checked inside their transaction; retention dates in the local time zone; jobs: lease renewal, a time limit per run, failures that can't succeed go straight to `dead`; the worker's metrics and health port; an admin notice when the audit chain breaks; the request ID in logs and on the error page; API errors always in the JSON envelope; the error page follows the person's color scheme; SECURITY.md and CHANGELOG.md | **Done** (2026-12-18; released as 0.1.1, §0.1). Small fixes, so no spec, approved by the owner 2026-12-17 | D-119 to D-123 |
 | — | **Security fixes** | Findings from the private 2026-10-14 review | Not started. Can run alongside 1–5. High and Medium items must be fixed before go-live. The owner holds the findings and hands them out, starting with the areas H0 touches (dependencies and background jobs), decided 2026-12-17 | private |
 | — | **Due for disposition report** | A read-only report of documents past retention and not under a legal hold, for the records officer (D-119) | Not started; needs a spec. **Before go-live** | — |
-| — | **Published release images** | Tagged images in the GitHub container registry, pinned by the installer (D-119) | Release workflows built 2026-12-17 with H0 (D-123, [RELEASING.md](RELEASING.md)). The first release, 0.1.1, was published 2026-12-18. The installer using the published images: [spec](superpowers/specs/2026-12-23-published-images-design.md) revised 2026-12-23 with the owner's answers, waiting for approval. Before go-live | D-123 |
+| — | **Published release images** | Tagged images in the GitHub container registry, pinned by the installer (D-119) | Release workflows built 2026-12-17 with H0 (D-123, [RELEASING.md](RELEASING.md)). The first release, 0.1.1, was published 2026-12-18. The installer using the published images: [spec](superpowers/specs/2026-12-23-published-images-design.md) approved and built 2026-12-23 (D-127); the upgrade drill on the test server (§1.2) is next. Before go-live | D-123 |
 | later | **Records completeness** | Disposition approval and destruction with hard purge; "requires signatures" enforced; review approval as a per-type gate; staff acknowledgement of policies (all D-119) | Not started; each needs a spec. After go-live | — |
 | later | Public records (FOIA/PIA) requests | Build on the existing records-request packages | Idea | — |
 | FA | **First administrator account** | Email optional for the break-glass administrator the installer creates (decided 2026-10-28); a setting, off by default, allows other accounts without one | **Done** (2026-12-21; migration `0017`, D-124) | [spec](superpowers/specs/2026-12-21-first-admin-email-optional-design.md) |
@@ -436,7 +436,7 @@ turns" in `CLAUDE.md`); this table is for the ones that can wait.
 
 | Question | Raised by | What it holds up |
 |---|---|---|
-| Approve the revised [published images spec](superpowers/specs/2026-12-23-published-images-design.md) (2026-12-23) | Claude, with the owner | Installing and upgrading from published images, needed before go-live |
+| None open (2026-12-23) | | |
 
 ---
 
@@ -506,7 +506,7 @@ Denied access attempts**.
 **Audit and operations**
 - [ ] The audit log shows every action above with who/when/what; **Verify** reports the chain intact; CSV/JSON export works.
 - [ ] Backup and **restore drill** on the test server (docs/BACKUP.md): restore ends with "Integrity verified: no problems found."
-- [ ] Upgrade drill: install the next build over the test server with `git pull && ./install.sh`.
+- [ ] Upgrade drill: upgrade the test server to the next release with `docker compose pull && docker compose up -d --remove-orphans`, then go back (ADMIN_GUIDE, "Upgrading").
 - [ ] Accessibility spot check: keyboard-only navigation, a screen reader on the document page, 200% zoom.
 
 ### 1.3 Recording what you find

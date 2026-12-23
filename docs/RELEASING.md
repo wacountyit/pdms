@@ -28,6 +28,8 @@ Both refuse to publish unless:
    and the SQLx check if queries changed). Fix any failure first.
 2. **Bump the version.** Change `[workspace.package] version` in `Cargo.toml`,
    then run `cargo update --workspace` so `Cargo.lock` follows.
+   Change the version in the `git clone --branch` line of the README and of
+   ADMIN_GUIDE section 1 too.
 3. **Move the changelog.** In `CHANGELOG.md`, rename `## [Unreleased]` to
    `## [0.1.1] - YYYY-MM-DD` (today) and add a new empty `## [Unreleased]`
    above it.
@@ -35,7 +37,7 @@ Both refuse to publish unless:
 5. **Commit and push:**
 
    ```sh
-   git add Cargo.toml Cargo.lock CHANGELOG.md
+   git add Cargo.toml Cargo.lock CHANGELOG.md README.md docs/ADMIN_GUIDE.md
    git commit -m "Release 0.1.1"
    git push origin main
    ```
@@ -123,6 +125,18 @@ cosign verify \
   `git push origin :refs/tags/v0.1.1`), and tag again.
 - **A bad release was published:** don't reuse its number. Fix it and release
   the next version. Mark the bad GitHub release as such in its notes.
-- Servers keep building from source with `git pull && ./install.sh` until the
-  installer is changed to use the published images (ROADMAP §0.3, "Published
-  release images").
+- **Servers follow `latest`,** which moves to each new release, so the next
+  `docker compose pull` gets the fixed version. Until then, administrators can
+  hold a version with `PDMS_VERSION` (ADMIN_GUIDE, "Upgrading").
+
+## Setup files
+
+`docker compose pull` updates the images on a server but not
+`docker-compose.yml`, `install.sh` or the scripts in `deploy/`. So:
+
+- Give every new option a default that works without running the installer.
+- If an older `docker-compose.yml` would no longer work with the new image,
+  raise `SETUP_REVISION` in both `docker-compose.yml` and
+  `crates/pdms/src/main.rs`, and say so under "Upgrading" in the changelog.
+  `pdms migrate` then stops an older server before it changes the database,
+  and prints the command to run.

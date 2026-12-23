@@ -43,6 +43,11 @@ Demo users (password `demo-password-change-me`): `admin@example.org`,
 everywhere), `gus@example.org` (operations engineer, reviewer), `frank@example.org`
 (appointments clerk).
 
+**The whole thing in Docker, from source:** run `./install.sh` on `main`. On
+anything but a release tag it builds the images (`pdms:source`) instead of
+downloading them; `PDMS_INSTALL_IMAGES=source` does so on a tag too. To
+rebuild after a change, run it again. Don't use `docker compose pull` there.
+
 ## Tests
 
 ```sh

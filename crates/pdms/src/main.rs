@@ -313,6 +313,8 @@ async fn run(
             println!("\nConfiguration is valid.");
         }
         Command::Migrate => {
+            // Before anything touches the database.
+            check_setup_revision(std::env::var("SETUP_REVISION").ok().as_deref())?;
             let applied = pdms_core::db::migrate(&config).await?;
             if applied.is_empty() {
                 println!("Database schema is up to date.");
@@ -1142,10 +1144,57 @@ fn print_local_account(
     Ok(())
 }
 
+/// The oldest `docker-compose.yml` this version works with, by the number that
+/// file passes to `pdms migrate`. Raise both together, and only when an older
+/// file would no longer work (docs/RELEASING.md, "Setup files").
+const SETUP_REVISION: u32 = 1;
+
+/// `docker compose pull` updates the image but not `docker-compose.yml`, so an
+/// upgrade can meet setup files that are too old. No number means PDMS isn't
+/// run by its Compose file.
+fn check_setup_revision(found: Option<&str>) -> anyhow::Result<()> {
+    let Some(found) = found else { return Ok(()) };
+    if found
+        .trim()
+        .parse::<u32>()
+        .is_ok_and(|n| n >= SETUP_REVISION)
+    {
+        return Ok(());
+    }
+    anyhow::bail!(
+        "PDMS {version} needs newer setup files than this server has. The database was not changed.\n\
+         In the install directory, run:\n\n  \
+         git fetch --tags && git checkout v{version} && ./install.sh\n",
+        version = env!("CARGO_PKG_VERSION")
+    )
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::write_graph_cert;
+    use super::{SETUP_REVISION, check_setup_revision, write_graph_cert};
+
+    #[test]
+    fn older_setup_files_stop_a_migration() {
+        let older = (SETUP_REVISION - 1).to_string();
+        let message = check_setup_revision(Some(&older)).unwrap_err().to_string();
+        assert!(
+            message.contains("The database was not changed"),
+            "{message}"
+        );
+        assert!(message.contains("./install.sh"), "{message}");
+        assert!(check_setup_revision(Some("not a number")).is_err());
+    }
+
+    #[test]
+    fn current_newer_or_no_setup_files_are_fine() {
+        assert!(check_setup_revision(Some(&SETUP_REVISION.to_string())).is_ok());
+        assert!(check_setup_revision(Some(&(SETUP_REVISION + 1).to_string())).is_ok());
+        assert!(
+            check_setup_revision(None).is_ok(),
+            "not run by Docker Compose"
+        );
+    }
 
     fn scratch() -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("pdms-cert-{}", uuid::Uuid::new_v4()));

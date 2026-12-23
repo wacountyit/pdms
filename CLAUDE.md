@@ -187,9 +187,11 @@ merge them: make the change in your own commit, then close them
   *ahead* still serves. But `pdms migrate` from an older checkout then
   fails, because the database knows a migration that checkout doesn't. Pull
   before you migrate, and use your own dev database.
-- **The test server** is upgraded by the project owner: back up first
-  (`deploy/backup/pdms-backup.sh`), then `git pull && ./install.sh`. See
-  ADMIN_GUIDE "Operations".
+- **Servers run published releases** and are upgraded with
+  `docker compose pull && docker compose up -d --remove-orphans`
+  (ADMIN_GUIDE "Upgrading"). That doesn't update `docker-compose.yml`: before
+  you change it, read RELEASING.md "Setup files". Building from source is for
+  development only.
 - **Keep the docs in step with the code**, in the same commit or push:
   - ROADMAP §0.3 status;
   - DECISIONS;

@@ -1,7 +1,7 @@
 # Installing and upgrading from published images: design
 
 - **Date:** 2026-12-23, revised the same day with the owner's answers (§8)
-- **Status:** revised draft, waiting for the owner's approval.
+- **Status:** approved 2026-12-23.
 - **Item:** "Published release images" in ROADMAP §0.3. Commit messages start
   with `PI:`.
 - **Decided already:** releases are published as images (D-119 item 4). The
@@ -59,13 +59,15 @@ A new one-shot service, `backup`, runs before `migrate`, which already runs
 before the app and worker.
 
 - It runs `pg_dump` from the PostgreSQL image already in use, and writes
-  `backups/before-upgrade/<UTC time>/` in the layout
+  `backups/before-upgrade/<UTC time>-schema<N>/` in the layout
   `deploy/backup/pdms-restore.sh` reads.
 - **If the backup fails, the upgrade stops** and the database isn't touched.
 - It covers the database only. An upgrade doesn't change stored files, and the
   nightly `pdms-backup.sh` covers files, settings and secrets. That nightly
   backup is still needed: these copies are on the same server.
-- It keeps the newest five and removes older ones it made itself.
+- It keeps the newest copy for each of the last five database versions, and
+  removes only copies it made itself. Keeping simply the newest five would let
+  a few restarts push out the copy from before the upgrade.
 - It does nothing on a new install, where there is no data yet.
 - It also runs when `docker compose up -d` is used without a new version.
 - `PDMS_UPGRADE_BACKUP=no` in `.env` turns it off.
@@ -82,8 +84,8 @@ the old app container. The guide says how to see the reason
 `install.sh` or the backup scripts. Most releases don't need those changed.
 For one that does:
 
-- `docker-compose.yml` carries a setup number, passed to PDMS as
-  `PDMS_SETUP_REVISION`. It goes up only when an older file would no longer
+- `docker-compose.yml` carries a setup number, passed to `pdms migrate` as
+  `SETUP_REVISION`. It goes up only when an older file would no longer
   work.
 - `pdms migrate` stops **before changing the database** if the number is lower
   than this version needs. It prints what to run:

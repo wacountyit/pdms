@@ -13,7 +13,7 @@
 # reach the system (bundled Caddy with automatic HTTPS, your own reverse
 # proxy, or local testing), generates strong random secrets (database
 # passwords, the master key), asks whether to include the optional OCR and
-# virus-scanning containers, then builds and starts everything and creates
+# virus-scanning containers, then downloads and starts everything and creates
 # the first administrator. Microsoft sign-in, email, SharePoint, the Entra ID
 # user sync, OCR and virus scanning are then set up under Administration.
 #
@@ -57,6 +57,8 @@ takes its default or is skipped:
   PDMS_INSTALL_ADMIN_USERNAME (default: sysadmin), PDMS_INSTALL_ADMIN_EMAIL (blank: none),
   PDMS_INSTALL_ADMIN_NAME, PDMS_INSTALL_ADMIN_PASSWORD (blank: generated)
   PDMS_INSTALL_OCR, PDMS_INSTALL_CLAMAV   include the OCR / virus-scanning container: yes | no (default: no)
+  PDMS_INSTALL_IMAGES                     published | source (default: published on a release tag;
+                                          any other copy is built from source, for developers)
   PDMS_INSTALL_MOVE_SETTINGS              an upgrade moves the settings an earlier installer wrote
                                           into Administration: yes | no (default: yes)
 EOF
@@ -159,6 +161,12 @@ env_set() { # env_set KEY VALUE (replaces or appends)
   else
     printf '%s=%s\n' "$1" "$2" >> .env
   fi
+}
+
+env_unset() { # env_unset KEY
+  [[ -f .env ]] || return 0
+  local tmp; tmp=$(mktemp)
+  awk -v k="$1" 'BEGIN{FS="="} $1!=k{print}' .env > "$tmp" && cat "$tmp" > .env && rm -f "$tmp"
 }
 
 CONFIG=config/pdms.toml
@@ -264,7 +272,7 @@ command -v docker >/dev/null || fail "Docker is required: https://docs.docker.co
 docker compose version >/dev/null 2>&1 || fail "The Docker Compose plugin is required (the 'docker compose' command)."
 command -v openssl >/dev/null || fail "openssl is required to generate secrets."
 docker info >/dev/null 2>&1 || fail "Cannot talk to Docker. Is it running, and are you in the 'docker' group (or using sudo)?"
-mkdir -p config secrets
+mkdir -p config secrets backups/before-upgrade
 chmod 700 secrets
 SETTINGS_BEFORE=$(settings_hash)
 
@@ -594,7 +602,7 @@ if (( ${#blocks_to_move[@]} )) && { configuring move-settings || [[ -z "$(env_ge
   fi
 fi
 
-# --- 9. first administrator (asked now; created after the build) -----------------------
+# --- 9. first administrator (asked now; created once PDMS runs) -----------------------
 ADMIN_EMAIL=""
 ADMIN_USERNAME=""
 ADMIN_PASSWORD_SHOWN=""
@@ -633,9 +641,59 @@ env_set COMPOSE_PROFILES "$(IFS=,; echo "${profiles[*]:-}")"
 COMPOSE_PROFILES=$(env_get COMPOSE_PROFILES)
 export COMPOSE_PROFILES
 
-# --- 10. build and start (no more questions from here) ---------------------------------
-say "Building and starting (the first build takes several minutes)"
-docker compose build </dev/null
+# --- 10. get the images and start (no more questions from here) ------------------------
+# A release tag uses the published images. Anything else is a developer's copy
+# and is built here, under a name that can't pass for a release.
+VERSION=$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p}' Cargo.toml)
+repo_git() { git -c safe.directory="$PWD" "$@" 2>/dev/null; }
+is_release() {
+  [[ -e .git ]] || return 0 # an unpacked release archive
+  repo_git tag --points-at HEAD | grep -qx "v$VERSION" || return 1
+  [[ -z "$(repo_git status --porcelain -- crates migrations .sqlx Cargo.toml Cargo.lock Dockerfile deploy/ocr)" ]]
+}
+# Empty, or a name this installer or the guides have used.
+ours() { [[ -z "$1" || "$1" =~ ^ghcr\.io/wacountyit/pdms(-ocr)?[:@] || "$1" =~ ^pdms(-ocr)?:(latest|source)$ ]]; }
+download_failed() { fail "The images could not be downloaded (see above). A PDMS that is already running was not changed."; }
+if ! ours "$(env_get PDMS_IMAGE)" || ! ours "$(env_get PDMS_OCR_IMAGE)"; then
+  IMAGES=custom
+elif [[ -n "${PDMS_INSTALL_IMAGES:-}" ]]; then
+  IMAGES=$PDMS_INSTALL_IMAGES
+elif is_release; then
+  IMAGES=published
+else
+  IMAGES=source
+fi
+case "$IMAGES" in
+  source)
+    env_set PDMS_IMAGE pdms:source
+    env_set PDMS_OCR_IMAGE pdms-ocr:source
+    say "Building PDMS $VERSION from source and starting (the first build takes several minutes)"
+    note "This is for development. Servers install from a release tag (docs/ADMIN_GUIDE.md, section 1)."
+    docker compose build </dev/null ;;
+  custom)
+    say "Downloading the images named in .env and starting"
+    docker compose pull --policy missing </dev/null || download_failed ;;
+  published)
+    env_unset PDMS_IMAGE
+    env_unset PDMS_OCR_IMAGE
+    say "Downloading PDMS and starting"
+    # Only what is missing, so that changing a setting never upgrades PDMS.
+    docker compose pull --policy missing </dev/null || download_failed
+    if [[ -z "$(env_get PDMS_VERSION)" ]]; then
+      # An image downloaded earlier can be older than these setup files.
+      have=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' \
+        ghcr.io/wacountyit/pdms:latest 2>/dev/null || true)
+      if [[ -n "$have" && "$have" != "$VERSION" && "$(printf '%s\n' "$have" "$VERSION" | sort -V | tail -1)" == "$VERSION" ]]; then
+        docker compose pull </dev/null || download_failed
+      fi
+    fi
+    if command -v cosign >/dev/null; then
+      deploy/verify-images.sh </dev/null || fail "The images were not started, because their signatures could not be confirmed."
+    else
+      note "The images' signatures were not checked, because cosign is not installed (it is optional)."
+    fi ;;
+  *) fail "PDMS_INSTALL_IMAGES must be published or source (got \"$IMAGES\")." ;;
+esac
 docker compose up -d postgres </dev/null
 docker compose run --rm -T migrate </dev/null
 
@@ -722,6 +780,7 @@ cat <<EOF
    the Entra ID user sync, OCR and virus scanning are set up and tested there.
    Settings: .env (ports, profiles), config/pdms.toml (application), secrets/ (keep private).
    Change one part later: ./install.sh --configure network|database-port|source|ocr|clamav|admin
+   Upgrade when a new release is out: docker compose pull && docker compose up -d --remove-orphans
    Back up: deploy/backup/pdms-backup.sh (see docs/BACKUP.md). Check integrity: docker compose run --rm app verify-integrity
    Next steps and testing plan: docs/ROADMAP.md
 EOF
