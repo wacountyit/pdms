@@ -1277,7 +1277,9 @@ table.month td.today { outline: 2px solid var(--accent-mark); outline-offset: -2
   gap: 12px 16px;
   align-items: end;
 }
-.filters-more > div { display: flex; flex-direction: column; gap: 4px; }
+.filters-more > div, .cf-value > div { display: flex; flex-direction: column; gap: 4px; }
+/* Its controls take their own places in the grid. */
+.filters-more > .cf-value { display: contents; }
 .filters-more .wide { grid-column: 1 / -1; margin: 0; }
 .filters-more .checks { flex-direction: row; flex-wrap: wrap; gap: 8px 16px; }
 td.nowrap { white-space: nowrap; }

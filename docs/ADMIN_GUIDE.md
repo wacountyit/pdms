@@ -679,7 +679,10 @@ queued run is skipped. **Full resync** reads every account again.
 **Documents** in the top navigation lists everything you can see. You can
 search by words in the title, ID, description, tags, or field values, and
 filter by type, department, status, tags (any or all), a date range, or a
-custom field. The list can be sorted and exported to CSV; the export includes
+custom field. Choose the custom field first; the control for its value then
+fits it: a list for yes/no, select, user and department fields, a range for
+numbers and dates, and a text box for the rest. For a yes/no field, **No** also
+finds documents where nobody has answered yet. The list can be sorted and exported to CSV; the export includes
 only documents you have `export` permission on, and is recorded in the audit
 log. The export's former "Confidential" yes/no column is now a "Visibility"
 column (Department / County-wide / Restricted).

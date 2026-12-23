@@ -449,6 +449,110 @@ struct ListPage {
     statuses: Vec<(&'static str, &'static str)>,
     date_fields: Vec<(&'static str, &'static str)>,
     can_create: bool,
+    filter_value: Option<FilterValue>,
+}
+
+/// The value controls for the chosen custom field, by its type.
+struct FilterValue {
+    label: String,
+    kind: &'static str,
+    /// Picked from `choices` rather than typed.
+    is_list: bool,
+    value: String,
+    min: String,
+    max: String,
+    choices: Vec<Choice>,
+}
+
+async fn filter_value(
+    state: &AppState,
+    defs: &[FieldDef],
+    q: &ListQuery,
+) -> AppResult<Option<FilterValue>> {
+    let Some(def) = defs.iter().find(|d| d.key == q.cf) else {
+        return Ok(None);
+    };
+    let db = &state.core.db;
+    let current = q.cf_value.trim();
+    let options: Option<Vec<(String, String)>> = match def.field_type {
+        FieldType::Boolean => Some(vec![
+            ("yes".into(), "Yes".into()),
+            ("no".into(), "No".into()),
+        ]),
+        FieldType::SingleSelect | FieldType::MultiSelect => Some(
+            def.options
+                .iter()
+                .map(|o| (o.value.clone(), o.label.clone()))
+                .collect(),
+        ),
+        // Everyone, not only active people: older documents name those who left.
+        FieldType::User => Some(
+            directory::list_users(db, "", 5000)
+                .await?
+                .iter()
+                .map(|u| (u.id.to_string(), u.label()))
+                .collect(),
+        ),
+        FieldType::Department => Some(
+            directory::list_departments(db)
+                .await?
+                .into_iter()
+                .map(|d| (d.id.to_string(), d.name))
+                .collect(),
+        ),
+        _ => None,
+    };
+    let is_list = options.is_some();
+    let mut choices: Vec<Choice> = options
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(value, label)| Choice {
+            // An older link may hold "true", or an option's label.
+            selected: !current.is_empty()
+                && if def.field_type == FieldType::Boolean {
+                    search::yes_or_no(current) == Some(value == "yes")
+                } else {
+                    value == current || label.to_lowercase() == current.to_lowercase()
+                },
+            value,
+            label,
+        })
+        .collect();
+    if is_list && !current.is_empty() && !choices.iter().any(|c| c.selected) {
+        choices.push(Choice {
+            value: current.to_owned(),
+            label: format!("{current} (retired option)"),
+            selected: true,
+        });
+    }
+    Ok(Some(FilterValue {
+        label: def.label.clone(),
+        kind: def.field_type.as_str(),
+        is_list,
+        value: q.cf_value.clone(),
+        min: q.cf_min.clone(),
+        max: q.cf_max.clone(),
+        choices,
+    }))
+}
+
+#[derive(Template)]
+#[template(path = "documents/filter_value.html")]
+struct FilterValuePartial {
+    filter_value: Option<FilterValue>,
+}
+
+/// HTMX partial: the value controls when another custom field is chosen.
+pub async fn filter_value_partial(
+    State(state): State<AppState>,
+    _user: CurrentUser,
+    Query(q): Query<ListQuery>,
+) -> AppResult<Html<String>> {
+    let defs = pdms_core::documents::fields::list(&state.core.db).await?;
+    let page = FilterValuePartial {
+        filter_value: filter_value(&state, &defs, &q).await?,
+    };
+    Ok(Html(page.render()?))
 }
 
 pub async fn list(
@@ -516,7 +620,9 @@ pub async fn list(
     };
     let db = &state.core.db;
     let pages = ((results.total + results.per_page - 1) / results.per_page).max(1);
+    let fields = pdms_core::documents::fields::list(db).await?;
     let page = ListPage {
+        filter_value: filter_value(&state, &fields, &q).await?,
         l: Layout::new(&state, &user, flash, "Documents", "documents"),
         tabs,
         more_open: q.more_open(),
@@ -569,7 +675,7 @@ pub async fn list(
         types: types::list_types(db).await?,
         departments: directory::list_departments(db).await?,
         tags: tags::list(db).await?,
-        fields: pdms_core::documents::fields::list(db).await?,
+        fields,
         statuses: DocumentStatus::ALL
             .iter()
             .map(|s| (s.as_str(), s.label()))

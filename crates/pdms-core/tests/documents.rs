@@ -718,6 +718,93 @@ async fn custom_field_filter_and_sort() {
 }
 
 #[tokio::test]
+async fn custom_field_filter_takes_plain_answers() {
+    let (core, _db) = core().await;
+    let (dept, alice) = editing_department(&core, "OPS", "alice@x.org").await;
+    let other = type_id(&core, "other").await;
+    let options = vec![fields::SelectOption {
+        value: "general".into(),
+        label: "General Fund".into(),
+    }];
+    for (key, field_type, options) in [
+        ("increase", FieldType::Boolean, vec![]),
+        ("fund", FieldType::SingleSelect, options.clone()),
+        ("funds", FieldType::MultiSelect, options),
+        ("contact", FieldType::User, vec![]),
+    ] {
+        let spec = FieldSpec {
+            label: key.into(),
+            options,
+            ..Default::default()
+        };
+        fields::create(&core.db, &system(), key, field_type, None, spec)
+            .await
+            .unwrap();
+    }
+    let ctx = as_user(&core, alice).await;
+    let mut flagged = meta(other, dept, "Flagged");
+    for (key, value) in [
+        ("increase", "true".to_owned()),
+        ("fund", "general".to_owned()),
+        ("funds", "general".to_owned()),
+        ("contact", alice.to_string()),
+    ] {
+        flagged.custom.insert(key.into(), vec![value]);
+    }
+    let flagged = new_doc(&core, &ctx, flagged, alice, None).await;
+    let plain = new_doc(&core, &ctx, meta(other, dept, "Plain"), alice, None).await;
+    let filter = |key: &str, value: &str| DocumentFilter {
+        custom: Some(CustomFilter {
+            key: key.into(),
+            value: Some(value.into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for yes in ["yes", "Yes", " YES ", "true", "1"] {
+        assert_eq!(
+            visible_ids(&core, &ctx, filter("increase", yes)).await,
+            vec![flagged],
+            "{yes}"
+        );
+    }
+    for no in ["no", "false"] {
+        assert_eq!(
+            visible_ids(&core, &ctx, filter("increase", no)).await,
+            vec![plain],
+            "{no}"
+        );
+    }
+    for key in ["fund", "funds"] {
+        for value in ["general", "General Fund", "general fund"] {
+            assert_eq!(
+                visible_ids(&core, &ctx, filter(key, value)).await,
+                vec![flagged],
+                "{key} {value}"
+            );
+        }
+        assert!(
+            visible_ids(&core, &ctx, filter(key, "retired"))
+                .await
+                .is_empty()
+        );
+    }
+    assert_eq!(
+        visible_ids(&core, &ctx, filter("contact", &alice.to_string())).await,
+        vec![flagged]
+    );
+    // A typo is refused; it must not quietly mean "no". The export too.
+    for (key, value) in [("increase", "yess"), ("contact", "alice")] {
+        let f = filter(key, value);
+        assert!(search::search(&core, &ctx, &f).await.is_err(), "{value}");
+        assert!(
+            search::export_csv(&core, &ctx, &f).await.is_err(),
+            "{value}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn restricted_documents_and_single_document_sharing() {
     let (core, _db) = core().await;
     let (dept, alice) = editing_department(&core, "HR", "alice@x.org").await;

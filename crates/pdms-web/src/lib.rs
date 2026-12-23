@@ -320,6 +320,7 @@ pub fn router(state: AppState) -> Router {
     let document_routes = Router::new()
         .route("/new", get(documents::new_form))
         .route("/fields", get(documents::fields_partial))
+        .route("/filter-value", get(documents::filter_value_partial))
         .route("/export.csv", get(documents::export_csv))
         .route("/{id}", get(documents::show))
         .route(

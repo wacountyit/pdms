@@ -754,6 +754,82 @@ async fn status_tabs_show_counts_and_keep_filters() {
 }
 
 #[tokio::test]
+async fn custom_field_filter_offers_the_right_control() {
+    use pdms_core::documents::fields::{self, FieldSpec, FieldType, SelectOption};
+    let app = app().await;
+    let (dept, _, secret) = editor(&app, "HR", "alice@x.org").await;
+    for (key, label, field_type) in [
+        ("increase", "Annual increase", FieldType::Boolean),
+        ("fund", "Fund", FieldType::SingleSelect),
+        ("unit", "Unit", FieldType::Department),
+        ("amount", "Amount", FieldType::Number),
+        ("signed", "Signed", FieldType::Date),
+        ("vendor", "Vendor", FieldType::Text),
+    ] {
+        let options = if field_type == FieldType::SingleSelect {
+            vec![SelectOption {
+                value: "general".into(),
+                label: "General Fund".into(),
+            }]
+        } else {
+            vec![]
+        };
+        let spec = FieldSpec {
+            label: label.into(),
+            options,
+            ..Default::default()
+        };
+        fields::create(&app.core.db, &system(), key, field_type, None, spec)
+            .await
+            .unwrap();
+    }
+    let mut b = Browser::new(&app);
+    b.login("alice@x.org", &secret).await;
+
+    // No field chosen: no value control, and choosing one fetches it.
+    let page = b.get("/documents").await;
+    assert!(page.body.contains(r##"hx-get="/documents/filter-value""##));
+    assert!(!page.body.contains("name=\"cf_value\""));
+    assert!(!page.body.contains("name=\"cf_min\""));
+
+    for (key, expected) in [
+        (
+            "increase",
+            r#"<option value="yes" >Yes</option>"#.to_owned(),
+        ),
+        (
+            "fund",
+            r#"<option value="general" >General Fund</option>"#.to_owned(),
+        ),
+        ("unit", format!(r#"<option value="{dept}" >"#)),
+        ("amount", r#"name="cf_min" inputmode="decimal""#.to_owned()),
+        ("signed", r#"name="cf_max" type="date""#.to_owned()),
+        ("vendor", r#"<input id="f-cfv" name="cf_value""#.to_owned()),
+    ] {
+        let part = b.get(&format!("/documents/filter-value?cf={key}")).await;
+        assert!(part.body.contains(&expected), "{key}: {}", part.body);
+        assert!(!part.body.contains("<html"), "{key} is a partial");
+        // The same controls without JavaScript, once the form is applied.
+        let page = b.get(&format!("/documents?cf={key}")).await;
+        assert!(page.body.contains(&expected), "{key}");
+    }
+    // The answer stays chosen, also from an older link.
+    for value in ["yes", "true"] {
+        let page = b
+            .get(&format!("/documents?cf=increase&cf_value={value}"))
+            .await;
+        assert!(
+            page.body
+                .contains(r#"<option value="yes" selected>Yes</option>"#),
+            "{value}"
+        );
+    }
+    let page = b.get("/documents?cf=increase&cf_value=maybe").await;
+    assert!(page.status.is_client_error(), "{}", page.status);
+    assert!(page.body.contains("must be yes or no"), "{}", page.body);
+}
+
+#[tokio::test]
 async fn next_date_column_shows_overdue_and_labels() {
     use pdms_core::documents::status::DocumentStatus as S;
     let app = app().await;

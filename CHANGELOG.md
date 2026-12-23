@@ -76,6 +76,12 @@ security problem was fixed and which version to upgrade to (SECURITY.md).
 - The installer no longer suggests `admin@<domain>` as the administrator's
   email.
 
+### Fixed
+- Filtering the documents list by a yes/no custom field: typing "yes" used to
+  show the documents marked **no**. The filter now offers Yes and No, and lists
+  the choices of select, user and department fields. An answer it doesn't
+  understand is refused. Saved links keep working.
+
 ## [0.1.1] - 2026-12-18
 
 The first tagged release.

@@ -1,0 +1,14 @@
+{#- SPDX-License-Identifier: AGPL-3.0-or-later -#}
+{#- Copyright (C) 2026 PDMS contributors -#}
+{#- The value controls for the custom field chosen in the documents list's filters. -#}
+{% if let Some(f) = filter_value %}
+{% if f.kind == "number" || f.kind == "date" %}
+<div><label for="f-cfmin">{{ f.label }}: {% if f.kind == "date" %}from{% else %}at least{% endif %}</label><input id="f-cfmin" name="cf_min" {% if f.kind == "date" %}type="date"{% else %}inputmode="decimal"{% endif %} value="{{ f.min }}"></div>
+<div><label for="f-cfmax">{{ f.label }}: {% if f.kind == "date" %}to{% else %}at most{% endif %}</label><input id="f-cfmax" name="cf_max" {% if f.kind == "date" %}type="date"{% else %}inputmode="decimal"{% endif %} value="{{ f.max }}"></div>
+{% else if f.is_list %}
+<div><label for="f-cfv">{{ f.label }} is</label>
+  <select id="f-cfv" name="cf_value"><option value="">Any</option>{% for c in f.choices %}<option value="{{ c.value }}" {% if c.selected %}selected{% endif %}>{{ c.label }}</option>{% endfor %}</select></div>
+{% else %}
+<div><label for="f-cfv">{{ f.label }} contains</label><input id="f-cfv" name="cf_value" value="{{ f.value }}"></div>
+{% endif %}
+{% endif %}

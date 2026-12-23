@@ -32,10 +32,8 @@
       <div><label for="f-to">To</label><input id="f-to" name="to" type="date" value="{{ q.to }}"></div>
       {% if !fields.is_empty() %}
       <div><label for="f-cf">Custom field</label>
-        <select id="f-cf" name="cf"><option value="">—</option>{% for f in fields %}<option value="{{ f.key }}" {% if q.cf == f.key %}selected{% endif %}>{{ f.label }}</option>{% endfor %}</select></div>
-      <div><label for="f-cfv">Field value</label><input id="f-cfv" name="cf_value" value="{{ q.cf_value }}" aria-describedby="cf-help"></div>
-      <div><label for="f-cfmin">Min</label><input id="f-cfmin" name="cf_min" value="{{ q.cf_min }}"></div>
-      <div><label for="f-cfmax">Max</label><input id="f-cfmax" name="cf_max" value="{{ q.cf_max }}"></div>
+        <select id="f-cf" name="cf" hx-get="/documents/filter-value" hx-target="#cf-value" hx-trigger="change" hx-include="this"><option value="">—</option>{% for f in fields %}<option value="{{ f.key }}" {% if q.cf == f.key %}selected{% endif %}>{{ f.label }}</option>{% endfor %}</select></div>
+      <div id="cf-value" class="cf-value">{% include "documents/filter_value.html" %}</div>
       {% endif %}
       <div><label for="f-sort">Sort by</label>
         <select id="f-sort" name="sort">
@@ -60,7 +58,6 @@
         <label class="check"><input type="checkbox" name="mine" value="1" {% if q.mine == "1" %}checked{% endif %}> Owned by me</label>
         <label class="check"><input type="checkbox" name="archived" value="1" {% if q.archived == "1" %}checked{% endif %}> Include archived</label>
       </div>
-      <p id="cf-help" class="muted small wide">Text fields match any part of the value; number and date fields use Min/Max.</p>
     </div>
   </details>
 </form>

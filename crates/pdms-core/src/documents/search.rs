@@ -126,6 +126,31 @@ pub struct CustomFilter {
     pub max: Option<String>,
 }
 
+/// A yes/no filter value as people write it. `None` for anything else, so a
+/// typo is refused instead of quietly meaning "no".
+pub fn yes_or_no(v: &str) -> Option<bool> {
+    match v.trim().to_lowercase().as_str() {
+        "yes" | "y" | "true" | "on" | "1" => Some(true),
+        "no" | "n" | "false" | "off" | "0" => Some(false),
+        _ => None,
+    }
+}
+
+/// The stored value of a select option given by its value or its label.
+/// Other text is kept as it is: documents may still hold a retired option.
+fn option_value(def: &FieldDef, v: &str) -> String {
+    let v = v.trim();
+    def.options
+        .iter()
+        .find(|o| o.value == v)
+        .or_else(|| {
+            def.options
+                .iter()
+                .find(|o| o.label.to_lowercase() == v.to_lowercase())
+        })
+        .map_or_else(|| v.to_owned(), |o| o.value.clone())
+}
+
 #[derive(Clone, Debug)]
 pub struct DocumentFilter {
     pub q: Option<String>,
@@ -400,27 +425,44 @@ fn query(
                 }
             }
             FieldType::MultiSelect => {
-                if let Some(v) = c.value.as_deref().filter(|v| !v.is_empty()) {
+                if let Some(v) = c.value.as_deref().filter(|v| !v.trim().is_empty()) {
                     qb.push(" AND d.custom_fields -> ")
                         .push_bind(def.key.clone())
                         .push(" @> jsonb_build_array(")
-                        .push_bind(v.to_owned())
+                        .push_bind(option_value(def, v))
                         .push("::text)");
                 }
             }
             FieldType::Boolean => {
-                if let Some(v) = c.value.as_deref().filter(|v| !v.is_empty()) {
+                if let Some(v) = c.value.as_deref().filter(|v| !v.trim().is_empty()) {
+                    let yes = yes_or_no(v).ok_or_else(|| {
+                        CoreError::validation(format!("{} filter must be yes or no", def.label))
+                    })?;
                     qb.push(" AND coalesce((d.custom_fields->>")
                         .push_bind(def.key.clone())
                         .push(")::boolean, false) = ")
-                        .push_bind(v == "true");
+                        .push_bind(yes);
                 }
             }
-            FieldType::SingleSelect | FieldType::User | FieldType::Department => {
-                if let Some(v) = c.value.as_deref().filter(|v| !v.is_empty()) {
+            FieldType::SingleSelect => {
+                if let Some(v) = c.value.as_deref().filter(|v| !v.trim().is_empty()) {
                     qb.push(" AND ");
                     field(&mut qb);
-                    qb.push(" = ").push_bind(v.to_owned());
+                    qb.push(" = ").push_bind(option_value(def, v));
+                }
+            }
+            FieldType::User | FieldType::Department => {
+                if let Some(v) = c.value.as_deref().filter(|v| !v.trim().is_empty()) {
+                    // Stored as an ID. Names can repeat, so they are not guessed at.
+                    let id: Uuid = v.trim().parse().map_err(|_| {
+                        CoreError::validation(format!(
+                            "{} filter must be chosen from the list",
+                            def.label
+                        ))
+                    })?;
+                    qb.push(" AND ");
+                    field(&mut qb);
+                    qb.push(" = ").push_bind(id.to_string());
                 }
             }
         }
